@@ -65,4 +65,18 @@ Gateway nanti: `pi --mode rpc --no-session` (JSONL lewat stdio, satu objek per b
 | pi | `AGENTS.md`, `.pi/`, atau folder itu adalah agent dir Pi (`settings.json` + `auth.json`/`models.json`) |
 | generic | `persona.md` |
 
+Folder root yang didaftarkan **tidak** dideteksi sebagai agent kecuali ia folder global runtime, punya `agent.toml`, atau root-nya diberi `runtime`. Agent dicari di root itu sendiri (dengan syarat tadi) dan di anak level 1 yang tidak tersembunyi. Symlink yang keluar dari root diabaikan.
+
 Kalau satu folder cocok dengan lebih dari satu adapter (misalnya project yang punya `CLAUDE.md` dan `.pi/`), adapter dipilih dari `runtime` di manifest. Kalau belum ada manifest, pengguna memilih saat Adopt.
+
+## Validasi frontmatter `SKILL.md`
+
+| Kondisi | Severity |
+|---|---|
+| Tidak ada blok `---` | error (`skill_no_frontmatter`) |
+| Bukan YAML, dan `name` + `description` tidak terbaca per baris | error (`skill_frontmatter_parse`) |
+| Bukan YAML strict tapi terbaca per baris (mis. `description` tanpa kutip berisi `": "`) | warning (`skill_frontmatter_parse`): Pi melewati file seperti ini |
+| `name` kosong atau bukan kebab-case ≤ 64 | error (`skill_name_invalid`) |
+| `name` ≠ nama folder | warning (`skill_name_folder_mismatch`) |
+| `description` kosong / > 1024 karakter | error |
+| Nama sama di folder berbeda (setelah canonicalize) | warning (`skill_duplicate`) |

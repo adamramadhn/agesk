@@ -1,0 +1,5 @@
+{
+  "providers": {
+    "local": { "baseUrl": "http://localhost:8080/v1", "apiKey": "sk-test-DUMMY_NOT_A_SECRET_1234" }
+  }
+}

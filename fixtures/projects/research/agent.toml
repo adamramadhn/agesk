@@ -1,0 +1,20 @@
+# Research agent, edited by hand.
+schema = 1
+id = "research"
+name = "Research Agent"   # shown in the sidebar
+runtime = "pi"
+color = "teal"            # a key agesk does not know
+model = { provider = "anthropic", thinking = "medium" }
+
+# Telegram bot for this agent only.
+[[channels]]
+kind = "telegram"
+enabled = false
+bot_token = "env:TELEGRAM_BOT_TOKEN_RESEARCH"
+allowed_user_ids = [123456789]
+allow_groups = false
+
+[[channels]]
+kind = "native"
+enabled = true
+allowed_clients = ["my-macbook"]

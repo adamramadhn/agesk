@@ -1,0 +1,9 @@
+{
+  "env": {
+    "ANTHROPIC_BASE_URL": "https://example.invalid",
+    "GH_PAT": "DUMMY_NOT_A_SECRET"
+  },
+  "permissions": { "allow": ["Bash(ls:*)"] },
+  "theme": "dark",
+  "apiKeyHelper": "/usr/local/bin/get-key"
+}

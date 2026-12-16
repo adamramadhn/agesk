@@ -24,3 +24,7 @@ auth.json
 
 # nsh generated
 .nsh/
+
+# Fixtures hold fake secrets on purpose (tests check they are never read).
+!fixtures/**/.env
+!fixtures/**/auth.json

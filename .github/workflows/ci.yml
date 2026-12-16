@@ -1,0 +1,21 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  core:
+    # The platform-free crates only. agesk-app needs nsh and macOS and is built locally.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo fmt --all --check
+      - run: cargo clippy -p agesk-protocol -p agesk-core --all-targets --examples -- -D warnings
+      - run: cargo test -p agesk-protocol -p agesk-core
+      - run: ./scripts/check-deps.sh
