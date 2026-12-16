@@ -13,8 +13,6 @@
 
 ## Perlu dicek di milestone berikutnya
 
-- Path `data_dir()` final untuk app id `dev.agesk.app` di macOS (baca di runtime, catat di NSH_NOTES).
-- `cargo test` dengan `nsh_testing::Headless` + `EngineConfig::data_dir` (M5).
 - Ukuran `target/` setelah setiap milestone.
 
 ## Catatan M0
@@ -100,3 +98,21 @@
 - "Edit in <editor>" di tab Files memakai `open -a <app> <path>` (dari `blocking`) bila editor eksternal diisi.
 - Service menerima `~/` di path request (`parent_dir`, `path`, library).
 - Test headless: manifest hasil GUI di-parse ulang, komentar dan key asing (`color = "teal"`) tetap utuh; token mentah ditolak dan file tidak berubah; token ganda antar agent ditolak; Adopt lewat form; wizard membuat folder + persona template + symlink skill + channel; Adopt ke registry tanpa menulis di `~/.claude`; Settings tersimpan ke `settings.toml` dan langsung dipakai.
+
+## Catatan M8
+
+- `nsh package --target macos --sign -` → `.nsh/out/agesk.app` (19 MB, ditandatangani ad hoc, `codesign --verify --deep --strict` lulus). Build pertama 6m30s (crate 1m11s + runner release 5m16s). `target/` ~17 GB setelah build release; disk bebas ~13 GB.
+- Metadata `nsh.json`: ikon `assets/icon.svg`, kategori `developer-tools`, copyright; `LSMinimumSystemVersion` 14.0 (default nsh).
+- App dijalankan dari `.nsh/out` (belum dipasang ke `/Applications`): proses hidup, window tampil (CoreGraphics), folder data dibuat di `~/Library/Application Support/dev.agesk.app/` dan tetap kosong karena default settings read-only dan belum ada yang disimpan.
+- README (instalasi, pemakaian pertama, lokasi data, backup/restore) dan `docs/ROADMAP.md` ditulis.
+
+### Menunggu keputusan pengguna
+
+- Memasang `agesk.app` ke `/Applications`.
+- Root asli mana yang boleh dibuat writable (disarankan mulai dari satu folder proyek; `~/.claude`, `~/.pi/agent`, `~/.agents/skills` tetap read-only).
+
+### Keterbatasan yang diketahui
+
+- Ukuran window awal 1116×750, bukan `default_size(1240×800)` yang diminta di `app_window()`; kemungkinan bounds dipulihkan/diatur runner nsh. Tidak mengganggu (window bisa diubah ukurannya).
+- Status `keychain:` selalu "tidak bisa dicek di mesin ini".
+- Belum ada file watcher: perubahan dari luar terlihat setelah `⌘R` atau terdeteksi sebagai konflik saat simpan.

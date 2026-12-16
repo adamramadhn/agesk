@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#1f2a44"/>
+      <stop offset="1" stop-color="#0f766e"/>
+    </linearGradient>
+  </defs>
+  <rect x="64" y="64" width="896" height="896" rx="200" fill="url(#bg)"/>
+  <!-- a desk of three agents linked to one library -->
+  <g stroke="#ccfbf1" stroke-width="28" stroke-linecap="round" fill="none" opacity="0.9">
+    <path d="M512 640 L300 420"/>
+    <path d="M512 640 L512 360"/>
+    <path d="M512 640 L724 420"/>
+  </g>
+  <circle cx="300" cy="400" r="78" fill="#f0fdfa"/>
+  <circle cx="512" cy="330" r="78" fill="#f0fdfa"/>
+  <circle cx="724" cy="400" r="78" fill="#f0fdfa"/>
+  <rect x="352" y="620" width="320" height="150" rx="40" fill="#2dd4bf"/>
+  <rect x="402" y="660" width="220" height="22" rx="11" fill="#134e4a"/>
+  <rect x="402" y="708" width="150" height="22" rx="11" fill="#134e4a"/>
+</svg>

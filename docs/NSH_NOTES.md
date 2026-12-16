@@ -157,3 +157,16 @@ app.type_text("id:persona-editor", "...")?;
 - `nsh check` (cargo check pertama, tanpa cache): sekitar 60 detik.
 - `nsh run --target macos` pertama: sekitar 7m40s (crate 4m10s + runner 3m30s). `target/` sekitar 5 GB.
 - Opsional: fork `huacnlee/cargo` membagi cache build antar-proyek. Tidak dipasang, karena mengganti `~/.cargo/bin/cargo`.
+
+## Paket macOS (M8)
+
+- `nsh package --target macos --sign -` → `.nsh/out/agesk.app`; tanpa `--sign` app tidak ditandatangani (tetap bisa dibuka di Mac yang membangunnya).
+- `data_dir()` di app terpaket = `~/Library/Application Support/<id>` → `~/Library/Application Support/dev.agesk.app/`.
+- Ikon boleh SVG (`"icon": "assets/icon.svg"`); nsh membuat `AppIcon`.
+
+## Keterbatasan yang ditemukan (0.10.0)
+
+- `MenuRole` tidak di-re-export di `nsh_core::element::desktop`; impor dari `nsh_core::desktop`.
+- `Headless::press` hanya menekan elemen yang terlihat di viewport, dan press pada elemen di region yang sedang dibuat ulang hilang; test perlu `wait_for` dulu.
+- `Headless::pending_dialog` ada, tetapi `Screen::pending_dialog` privat; tunggu dialog dengan loop `idle`.
+- Ukuran window dari `default_size` tidak terpakai saat app terpaket pertama kali dibuka (1116×750).
