@@ -128,28 +128,29 @@ fn agent_row(ui: Ui, a: AgentSummary) -> impl IntoElement {
                 .child(agent_badges(&a)),
         )
         .child(muted(path).truncate())
-        .on_press(move || ui.select_agent(id.clone()))
+        .on_press(move || {
+            let id = id.clone();
+            ui.guard(move || ui.select_agent(id))
+        })
 }
 
 /// The right pane.
 pub fn agent_detail(ui: Ui) -> impl IntoElement {
-    view().flex_1().child(dynamic(move || {
-        // Re-made only when another agent is shown or its summary changes.
-        let summary = ui.detail.with(|d| d.as_ref().map(|d| d.summary.clone()));
-        match summary {
-            None => vec![
-                empty(
-                    "No agent selected",
-                    "Choose an agent from the list, or press Cmd+N to create one.",
-                )
-                .into_element(),
-            ],
-            Some(s) => vec![
-                header(ui, &s).into_element(),
-                tabs(ui).into_element(),
-                tab_body(ui).into_element(),
-            ],
-        }
+    // Re-made only when another agent is shown or its summary changes.
+    let summary = computed(move || ui.detail.with(|d| d.as_ref().map(|d| d.summary.clone())));
+    view().flex_1().child(dynamic(move || match summary.get() {
+        None => vec![
+            empty(
+                "No agent selected",
+                "Choose an agent from the list, or press Cmd+N to create one.",
+            )
+            .into_element(),
+        ],
+        Some(s) => vec![
+            header(ui, &s).into_element(),
+            tabs(ui).into_element(),
+            tab_body(ui).into_element(),
+        ],
     }))
 }
 

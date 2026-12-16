@@ -4,10 +4,23 @@ use nsh_base::{button, theme};
 use nsh_core::element::input;
 use nsh_core::prelude::*;
 
+/// The test id of a button: `btn-` and its label in kebab case, without a shortcut hint
+/// ("Save  ⌘S" → `btn-save`).
+pub fn btn_id(label: &str) -> String {
+    let label = label.split("  ").next().unwrap_or(label);
+    let words: Vec<String> = label
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .filter(|w| !w.is_empty())
+        .map(|w| w.to_ascii_lowercase())
+        .collect();
+    format!("btn-{}", words.join("-"))
+}
+
 /// A plain push button.
 pub fn btn(label: impl Into<String>, on: impl Fn() + 'static) -> impl IntoElement {
     let label: String = label.into();
     button()
+        .test_id(&btn_id(&label))
         .accessibility_label(SharedString::from(label.clone()))
         .px_3()
         .py_1()
@@ -27,6 +40,7 @@ pub fn btn(label: impl Into<String>, on: impl Fn() + 'static) -> impl IntoElemen
 pub fn primary_btn(label: impl Into<String>, on: impl Fn() + 'static) -> impl IntoElement {
     let label: String = label.into();
     button()
+        .test_id(&btn_id(&label))
         .accessibility_label(SharedString::from(label.clone()))
         .px_3()
         .py_1()
@@ -51,6 +65,7 @@ pub fn btn_if(
     let e2 = enabled.clone();
     let e3 = enabled.clone();
     button()
+        .test_id(&btn_id(&label))
         .accessibility_label(SharedString::from(label.clone()))
         .disabled(move || !e2())
         .px_3()
@@ -81,7 +96,7 @@ pub enum Tone {
 }
 
 /// A small label: "not adopted", "read-only", "error".
-pub fn badge(label: impl Into<String>, tone: Tone) -> impl IntoElement {
+pub fn badge(label: impl Into<String>, tone: Tone) -> View {
     let label: String = label.into();
     view()
         .px_2()

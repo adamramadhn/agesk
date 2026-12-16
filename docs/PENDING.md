@@ -74,3 +74,11 @@
 - Test headless `crates/agesk-app/tests/ui.rs` (`nsh_testing`, `LocalService` di salinan fixtures): daftar per runtime + badge, pencarian, tab detail, Reveal in Finder tercatat sebagai `FileRequest`, config teredaksi (`DUMMY_NOT_A_SECRET` tidak tampil), Skill Library.
 - `nsh check` lulus.
 - Keterbatasan kecil test: `press` pada elemen yang region-nya sedang dibuat ulang hilang begitu saja, jadi test menunggu detail tampil (`wait_for`) sebelum menekan tab.
+
+## Catatan M5
+
+- Tab Persona: `nsh_base::editor()` (markdown, soft wrap; read-only untuk root yang tidak writable dan untuk lapisan), badge "unsaved", tombol Save (`Cmd+S`) dan Revert, konfirmasi "Discard unsaved changes?" saat pindah file/agent dengan draft belum disimpan.
+- Konflik `rev` → dialog sistem dengan pilihan **Reload** (draft dibuang), **Overwrite** (ditulis di atas versi baru; versi itu tetap masuk history), dan **Save as Copy** (`AGENTS.copy.md` di sebelahnya).
+- Test headless (`nsh_testing::Headless` + `EngineConfig::data_dir` + `LocalService` di tempdir): edit → simpan → file berubah → backup berisi teks asli; konflik → Overwrite; konflik → Save as Copy; persona read-only tidak bisa disimpan.
+- Temuan layout: teks path absolut yang panjang tanpa `truncate()` mendorong tombol keluar dari jendela; `Headless::press` menolak elemen di luar layar. Path sekarang di-truncate.
+- Region `dynamic` yang membaca `signal.with(..)` berjalan ulang di **setiap** `set`, walau nilainya sama. Pakai `computed(..)` (memo dengan `PartialEq`) bila region hanya bergantung pada sebagian nilai (detail agent → summary).

@@ -295,6 +295,28 @@ impl Ui {
         })
     }
 
+    /// Runs `then` now, or after the user agrees to drop unsaved persona edits.
+    pub fn guard(self, then: impl FnOnce() + 'static) {
+        if !self.dirty() {
+            then();
+            return;
+        }
+        let shown = nsh_base::alert_dialog()
+            .title("Discard unsaved changes?")
+            .description("The persona file you are editing has changes that are not saved.")
+            .cancel("cancel", "Keep Editing")
+            .destructive("discard", "Discard")
+            .show();
+        self.owner.get().run(move || {
+            spawn(async move {
+                if shown.await.ok().and_then(|r| r.action).as_deref() == Some("discard") {
+                    self.editing.set(None);
+                    then();
+                }
+            });
+        });
+    }
+
     pub fn open_config(self, agent: AgentId, file: ConfigFileId) {
         self.call(
             move |s| s.read_config(&agent, &file),

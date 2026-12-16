@@ -148,7 +148,7 @@ fn browse_agents_tabs_and_redacted_config() {
     app.wait_for("text:telegram · disabled").unwrap();
 
     // Reveal in Finder asks the platform for the agent's folder.
-    app.press("text:Reveal in Finder").unwrap();
+    app.press("id:btn-reveal-in-finder").unwrap();
     app.wait_until("reveal request", std::time::Duration::from_secs(5), |s| {
         s.file_requests()
             .iter()
@@ -174,4 +174,121 @@ fn browse_agents_tabs_and_redacted_config() {
     app.wait_for("text:pdf-tools").unwrap();
     drop(app);
     let _ = &fx.svc;
+}
+
+// --- milestone 5: editing a persona ---------------------------------------------
+
+fn wait_notice(app: &mut Headless, prefix: &'static str) {
+    app.wait_until(prefix, std::time::Duration::from_secs(5), move |s| {
+        s.texts().iter().any(|t| t.starts_with(prefix))
+    })
+    .unwrap_or_else(|e| panic!("{e}"));
+}
+
+fn wait_file(app: &mut Headless, path: &Path, what: &str, ok: impl Fn(&str) -> bool) {
+    for _ in 0..200 {
+        if fs::read_to_string(path).is_ok_and(|t| ok(&t)) {
+            return;
+        }
+        let _ = app.idle(std::time::Duration::from_millis(20));
+    }
+    panic!("{what}: {:?}", fs::read_to_string(path));
+}
+
+fn wait_dialog(app: &mut Headless) {
+    for _ in 0..100 {
+        if app.pending_dialog().is_some() {
+            return;
+        }
+        let _ = app.idle(std::time::Duration::from_millis(20));
+    }
+    panic!("no dialog");
+}
+
+#[test]
+fn edit_save_backup_and_conflicts() {
+    let fx = Fx::new();
+    let file = fx.p("projects/research/AGENTS.md");
+    let original = fs::read_to_string(&file).unwrap();
+    let mut app = fx.start();
+    app.answer_dialogs_myself();
+
+    app.wait_for("id:agent-research").unwrap();
+    app.press("id:agent-research").unwrap();
+    app.wait_for("id:persona-editor").unwrap();
+    assert!(!app.shows("unsaved"));
+
+    // Edit, then save: the file changes and the old text is backed up.
+    app.type_text("id:persona-editor", "Edited. ").unwrap();
+    app.wait_for("id:persona-dirty").unwrap();
+    app.press("id:btn-save").unwrap();
+    wait_notice(&mut app, "Saved ");
+    let saved = fs::read_to_string(&file).unwrap();
+    assert!(saved.contains("Edited. "), "{saved:?}");
+    assert_ne!(saved, original);
+    app.wait_for_gone("id:persona-dirty", std::time::Duration::from_secs(5))
+        .unwrap();
+    let id = AgentId::new("research").unwrap();
+    let pf = PersonaFileId::new("AGENTS.md");
+    let versions = fx.svc.persona_versions(&id, &pf).unwrap();
+    assert_eq!(versions.len(), 1);
+    assert_eq!(fs::read_to_string(&versions[0].path).unwrap(), original);
+
+    // Someone else writes the file: the next save is a conflict, and Overwrite wins.
+    fs::write(&file, "changed elsewhere\n").unwrap();
+    app.type_text("id:persona-editor", "Again. ").unwrap();
+    if let Err(e) = app.wait_for("id:persona-dirty") {
+        panic!("{}", e.rsplit("Config").next().unwrap_or(&e));
+    }
+    app.press("id:btn-save").unwrap();
+    wait_dialog(&mut app);
+    let title = format!("{:?}", app.pending_dialog().unwrap());
+    assert!(title.contains("changed on disk"), "{title}");
+    app.answer_dialog(nsh_testing::DialogAnswer::Press("Overwrite".into()))
+        .unwrap();
+    wait_file(&mut app, &file, "overwritten", |t| t.contains("Again. "));
+    let now = fs::read_to_string(&file).unwrap();
+    assert!(
+        now.contains("Again. ") && now.contains("Edited. "),
+        "{now:?}"
+    );
+    let versions = fx.svc.persona_versions(&id, &pf).unwrap();
+    assert!(
+        versions
+            .iter()
+            .any(|v| fs::read_to_string(&v.path).unwrap() == "changed elsewhere\n"),
+        "the other writer's text is kept in history"
+    );
+
+    // Another conflict, this time saved as a copy: the file keeps the other text.
+    fs::write(&file, "third writer\n").unwrap();
+    app.type_text("id:persona-editor", "Mine. ").unwrap();
+    app.wait_for("id:persona-dirty").unwrap();
+    app.press("id:btn-save").unwrap();
+    wait_dialog(&mut app);
+    app.answer_dialog(nsh_testing::DialogAnswer::Press("Save as Copy".into()))
+        .unwrap();
+    let copy_path = fx.p("projects/research/AGENTS.copy.md");
+    wait_file(&mut app, &copy_path, "copy saved", |t| t.contains("Mine. "));
+    wait_notice(&mut app, "Saved your version as ");
+    assert_eq!(fs::read_to_string(&file).unwrap(), "third writer\n");
+    let copy = fs::read_to_string(fx.p("projects/research/AGENTS.copy.md")).unwrap();
+    assert!(copy.contains("Mine. "), "{copy:?}");
+}
+
+#[test]
+fn read_only_personas_cannot_be_saved() {
+    let fx = Fx::new();
+    let file = fx.p("home/.claude/CLAUDE.md");
+    let before = fs::read_to_string(&file).unwrap();
+    let mut app = fx.start();
+    app.wait_for("id:agent-claude-code-global").unwrap();
+    app.press("id:agent-claude-code-global").unwrap();
+    app.wait_for("id:persona-editor").unwrap();
+    app.wait_for("text:read-only").unwrap();
+    let _ = app.type_text("id:persona-editor", "nope ");
+    let _ = app.press("id:btn-save");
+    app.settle();
+    assert_eq!(fs::read_to_string(&file).unwrap(), before);
+    assert!(!app.shows("unsaved"));
 }
