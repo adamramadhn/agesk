@@ -9,6 +9,13 @@ license.workspace = true
 nsh-core.workspace = true
 nsh-base.workspace = true
 env_logger = "0.11"
+agesk-protocol = { path = "../agesk-protocol" }
+agesk-service = { path = "../agesk-service" }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 nsh-platform-macos.workspace = true
+
+[dev-dependencies]
+nsh-engine.workspace = true
+nsh-testing.workspace = true
+tempfile = "3"

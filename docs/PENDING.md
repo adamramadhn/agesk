@@ -14,7 +14,6 @@
 ## Perlu dicek di milestone berikutnya
 
 - Path `data_dir()` final untuk app id `dev.agesk.app` di macOS (baca di runtime, catat di NSH_NOTES).
-- Props detail `h_resizable`, `list`, tree, `editor`, `set_application_menu` (dibaca dari source saat M4).
 - `cargo test` dengan `nsh_testing::Headless` + `EngineConfig::data_dir` (M5).
 - Ukuran `target/` setelah setiap milestone.
 
@@ -66,3 +65,12 @@
 - **Simpan sebagai salinan**: `<nama>.copy.md`, lalu `<nama>.copy-2.md`, dst., di folder yang sama.
 - Skill lokal (bukan dari library) tidak bisa di-detach; dihapus lewat tab Files.
 - `persona_template` di `CreateAgentRequest`: id template bawaan (`blank`, `assistant`, `researcher`, `coder`) atau teks persona langsung. `{name}` diganti nama agent.
+
+## Catatan M4
+
+- `agesk-app` sekarang punya `state.rs` (signal bersama `Ui`, `Ui::call` = `blocking` + tulis signal di engine thread) dan `views/` (sidebar, daftar agent, detail dengan tab Persona/Skills/Channels/Files/Config, Skill Library, status bar).
+- Service diinjeksi lewat context: `boot()` memakai `use_context::<Svc>()` kalau ada (test), atau membuat `LocalService` dari `data_dir()` nsh dan `$HOME` di worker thread.
+- Menu aplikasi: `Cmd+N` (agent baru), `Cmd+S` (simpan persona), `Cmd+F` (cari), `Cmd+R` (rescan), plus Edit (Undo/Redo/Cut/Copy/Paste/Select All) dan Window.
+- Test headless `crates/agesk-app/tests/ui.rs` (`nsh_testing`, `LocalService` di salinan fixtures): daftar per runtime + badge, pencarian, tab detail, Reveal in Finder tercatat sebagai `FileRequest`, config teredaksi (`DUMMY_NOT_A_SECRET` tidak tampil), Skill Library.
+- `nsh check` lulus.
+- Keterbatasan kecil test: `press` pada elemen yang region-nya sedang dibuat ulang hilang begitu saja, jadi test menunggu detail tampil (`wait_for`) sebelum menekan tab.

@@ -113,20 +113,28 @@ move_to_trash(path)                -> Answer<Result<Option<PathBuf>, String>>   
 
 Semua di-await di dalam `spawn(async { .. })`. Kode Rust berjalan dengan *trust* app, jadi capability `fs.*` di `nsh.json` hanya berlaku untuk TSX dan tidak membatasi kode kita.
 
-## Komponen UI yang akan dipakai
+## Komponen UI (diverifikasi M4 dari source dan `nsh-base/tests/base/*.rs`)
 
-| Kebutuhan | API | Modul |
+Contoh Rust paling andal ada di **test `nsh-base` 0.10.0** (`~/.cargo/registry/src/*/nsh-base-0.10.0/tests/base/`), bukan di docs (yang sebagian besar TSX).
+
+| Kebutuhan | API persis | Catatan |
 |---|---|---|
-| Tiga panel | `h_resizable()` | `nsh_base::resizable` |
-| Daftar panjang | `list(..)` (virtual list) | `nsh_core::element::virtual_list` |
-| Sidebar bertingkat | Tree | `nsh_base` (`tree`) |
-| Editor persona | `nsh_base::editor()` + `.language("markdown")` | `nsh_base::editor` |
-| Input teks / form | `input()` | `nsh_core::element::host` |
-| Dialog konfirmasi | `alert_dialog()` (dialog sistem), `dialog()` (modal app) | `nsh_base` |
-| Menu aplikasi + shortcut | `set_application_menu(Vec<MenuItem>)` | `nsh_core::element::desktop` |
-| Warna | `theme()` (light/dark mengikuti sistem dengan `"appearance": "system"`) | `nsh_base` |
+| Window | `nsh_core::element::desktop::window().id("main").title("agesk").default_size(size(px(w), px(h))).content(f)` | Ukuran awal di sini, bukan `main.rs`. |
+| Bagian yang berubah | `dynamic(move \|\| ...)` (dibuat ulang saat signal yang dibaca berubah), `when(cond, then).otherwise(..)`, `each(items, key, row)` | `dynamic` mengembalikan `AnyElement`; isi boleh `Vec<AnyElement>`. |
+| Tiga panel | `nsh_base::h_resizable().handle_class("w-px bg-border").child(resizable_panel().size(px(190.0)).size_range(px(150.0)..px(300.0)).child(..))` | Panel tanpa `size` mengisi sisa. |
+| Scroll | `scroll().flex_1().child(..)` | Daftar agent memakai `scroll` + `dynamic` (beberapa puluh baris, dikelompokkan per runtime). `list(count, row)` virtual tersedia kalau nanti ribuan. |
+| Tombol | `nsh_base::button().test_id("x").disabled(..).child(text(..)).on_press(move \|\| ..)` | Tanpa tampilan bawaan; gaya diatur sendiri. `test_id` menerima `&str`. |
+| Teks | `text(impl IntoReactive<SharedString>)`: string statis atau closure | `.text_size(px(13.0))`, `.text_color(move \|\| theme().foreground)`, `.truncate()`. |
+| Input | `nsh_core::element::input()` (juga `nsh_base::input`): `.value(..)`/`.default_value(..)`, `.placeholder(..)`, `.on_change(move \|s: &str\| ..)`, `.on_submit(..)`, `.auto_focus(..)`, `.masked(..)` | Tidak ada di prelude. |
+| Editor | `nsh_base::editor().language(Some(SharedString::from("markdown"))).read_only(b).soft_wrap(b).default_value(s).value(move \|\| ..).on_change(move \|t: &SharedString\| ..)` | Bahasa: `markdown`, `json`, `toml`, `yaml`. |
+| Dialog sistem | `nsh_base::alert_dialog().title(..).description(..).cancel(id, label).action(id, label).destructive(id, label).show()` → future `Result<AlertDialogResult { action: Option<SharedString>, value }, String>` | Di-await di `spawn`. Test: `app.answer_dialog(DialogAnswer::..)` / `on_dialog`. |
+| Menu aplikasi | `nsh_core::element::desktop::{MenuItem, set_application_menu}`; `nsh_core::desktop::MenuRole` (**tidak** di-re-export di `element::desktop`) | `MenuItem::submenu("File", [MenuItem::new("Save").shortcut("mod+s").on_select(..), MenuItem::separator(), MenuItem::role(MenuRole::Quit)])`. Role: About, Hide, HideOthers, ShowAll, Quit, Undo, Redo, Cut, Copy, Paste, SelectAll, Minimize, Zoom, ToggleFullScreen, Close. |
+| Warna | `nsh_base::theme()`: `background`, `foreground`, `card`, `popover`, `primary(_foreground)`, `secondary(_foreground)`, `muted(_foreground)`, `accent(_foreground)`, `destructive`, `border`, `input`, `ring`, `sidebar*` | Light/dark mengikuti sistem. |
+| State non-reaktif | `stored(v) -> Stored<T>` (`Copy`, `.get()`, `.with(..)`) | Dipakai untuk `Arc<dyn AgeskService>` dan `Owner` di `Ui`. |
 
-Detail props tiap komponen dibaca dari source saat milestone 4 dimulai, dan dicatat di sini.
+### Task dan owner
+
+`spawn` berakhir bersama **owner** tempat ia dibuat. Tombol di dalam `dynamic` dibuat ulang setiap kali region berjalan lagi, sehingga task yang dimulai dari handler-nya bisa batal di tengah jalan. agesk menyimpan `Owner::current()` milik shell (`Stored<Owner>`) dan menjalankan semua panggilan service lewat `owner.run(|| spawn(..))` (`Ui::call_with`).
 
 ## Test headless (`nsh-testing` 0.10.0)
 

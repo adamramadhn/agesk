@@ -1,0 +1,195 @@
+//! Small building blocks: buttons, badges, headings, empty states.
+
+use nsh_base::{button, theme};
+use nsh_core::element::input;
+use nsh_core::prelude::*;
+
+/// A plain push button.
+pub fn btn(label: impl Into<String>, on: impl Fn() + 'static) -> impl IntoElement {
+    let label: String = label.into();
+    button()
+        .accessibility_label(SharedString::from(label.clone()))
+        .px_3()
+        .py_1()
+        .rounded(px(6.0))
+        .border_1()
+        .border_color(move || theme().border)
+        .bg(move || theme().secondary)
+        .child(
+            text(label)
+                .text_size(px(12.0))
+                .text_color(move || theme().secondary_foreground),
+        )
+        .on_press(on)
+}
+
+/// The main action of a pane.
+pub fn primary_btn(label: impl Into<String>, on: impl Fn() + 'static) -> impl IntoElement {
+    let label: String = label.into();
+    button()
+        .accessibility_label(SharedString::from(label.clone()))
+        .px_3()
+        .py_1()
+        .rounded(px(6.0))
+        .bg(move || theme().primary)
+        .child(
+            text(label)
+                .text_size(px(12.0))
+                .text_color(move || theme().primary_foreground),
+        )
+        .on_press(on)
+}
+
+/// A button that may be disabled.
+pub fn btn_if(
+    label: impl Into<String>,
+    enabled: impl Fn() -> bool + 'static,
+    on: impl Fn() + 'static,
+) -> impl IntoElement {
+    let label: String = label.into();
+    let enabled = std::rc::Rc::new(enabled);
+    let e2 = enabled.clone();
+    let e3 = enabled.clone();
+    button()
+        .accessibility_label(SharedString::from(label.clone()))
+        .disabled(move || !e2())
+        .px_3()
+        .py_1()
+        .rounded(px(6.0))
+        .border_1()
+        .border_color(move || theme().border)
+        .bg(move || theme().secondary)
+        .opacity(move || if e3() { 1.0_f32 } else { 0.45_f32 })
+        .child(
+            text(label)
+                .text_size(px(12.0))
+                .text_color(move || theme().secondary_foreground),
+        )
+        .on_press(move || {
+            if enabled() {
+                on()
+            }
+        })
+}
+
+#[derive(Clone, Copy)]
+pub enum Tone {
+    Neutral,
+    Warn,
+    Error,
+    Info,
+}
+
+/// A small label: "not adopted", "read-only", "error".
+pub fn badge(label: impl Into<String>, tone: Tone) -> impl IntoElement {
+    let label: String = label.into();
+    view()
+        .px_2()
+        .rounded(px(4.0))
+        .bg(move || match tone {
+            Tone::Error => theme().destructive,
+            Tone::Info => theme().primary,
+            _ => theme().muted,
+        })
+        .child(
+            text(label)
+                .text_size(px(10.0))
+                .text_color(move || match tone {
+                    Tone::Error => theme().primary_foreground,
+                    Tone::Info => theme().primary_foreground,
+                    Tone::Warn => theme().foreground,
+                    Tone::Neutral => theme().muted_foreground,
+                }),
+        )
+}
+
+pub fn heading(label: impl IntoReactive<SharedString>) -> Text {
+    text(label)
+        .text_size(px(11.0))
+        .text_color(move || theme().muted_foreground)
+}
+
+pub fn title(label: impl IntoReactive<SharedString>) -> Text {
+    text(label)
+        .text_size(px(18.0))
+        .text_color(move || theme().foreground)
+}
+
+pub fn muted(label: impl IntoReactive<SharedString>) -> Text {
+    text(label)
+        .text_size(px(12.0))
+        .text_color(move || theme().muted_foreground)
+}
+
+pub fn body(label: impl IntoReactive<SharedString>) -> Text {
+    text(label)
+        .text_size(px(13.0))
+        .text_color(move || theme().foreground)
+}
+
+/// A centered message for a pane with nothing to show.
+pub fn empty(title_text: &str, hint: &str) -> impl IntoElement {
+    view()
+        .flex_1()
+        .items_center()
+        .justify_center()
+        .gap_2()
+        .p_4()
+        .child(
+            text(title_text.to_owned())
+                .text_size(px(15.0))
+                .text_color(move || theme().foreground),
+        )
+        .child(
+            text(hint.to_owned())
+                .text_size(px(12.0))
+                .text_color(move || theme().muted_foreground),
+        )
+}
+
+/// A horizontal row of children.
+pub fn row() -> View {
+    view().flex_row().items_center().gap_2()
+}
+
+/// A labelled text field.
+pub fn field(
+    label: &str,
+    value: Signal<String>,
+    placeholder: &str,
+    test_id: &str,
+) -> impl IntoElement {
+    view().gap_1().child(heading(label.to_owned())).child(
+        input()
+            .test_id(test_id)
+            .default_value(value.get_untracked())
+            .placeholder(placeholder.to_owned())
+            .on_change(move |s: &str| value.set(s.to_owned()))
+            .px_2()
+            .py_1()
+            .rounded(px(6.0))
+            .border_1()
+            .border_color(move || theme().input)
+            .bg(move || theme().background)
+            .text_size(px(13.0))
+            .text_color(move || theme().foreground),
+    )
+}
+
+/// A two-state choice shown as a button ("[x] label").
+pub fn check(label: &str, value: Signal<bool>, test_id: &str) -> impl IntoElement {
+    let label = label.to_owned();
+    button()
+        .test_id(test_id)
+        .accessibility_label(SharedString::from(label.clone()))
+        .flex_row()
+        .items_center()
+        .gap_2()
+        .child(
+            text(move || if value.get() { "☑" } else { "☐" }.to_owned())
+                .text_size(px(14.0))
+                .text_color(move || theme().foreground),
+        )
+        .child(body(label))
+        .on_press(move || value.update(|v| *v = !*v))
+}
