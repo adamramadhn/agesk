@@ -90,8 +90,13 @@ pub struct Ui {
     pub config: Signal<Option<RedactedDoc>>,
     /// Bumped by Cmd+F to focus the search field.
     pub focus_search: Signal<u64>,
-    /// Modal sheets of later milestones (wizard, adopt).
+    /// A form shown in the detail pane (wizard, adopt, new skill).
     pub modal: Signal<Option<Modal>>,
+    /// Skill Library: the open `SKILL.md`, its draft, and a load counter.
+    pub skill_doc: Signal<Option<SkillDoc>>,
+    pub skill_draft: Signal<String>,
+    pub skill_loaded: Signal<u64>,
+    pub settings: Signal<Option<Settings>>,
 }
 
 /// A form shown over the window.
@@ -142,6 +147,10 @@ impl Ui {
             config: signal(None),
             focus_search: signal(0),
             modal: signal(None),
+            skill_doc: signal(None),
+            skill_draft: signal(String::new()),
+            skill_loaded: signal(0),
+            settings: signal(None),
         }
     }
 
@@ -203,6 +212,10 @@ impl Ui {
                 }
             },
         );
+    }
+
+    pub fn load_settings(self) {
+        self.call(|s| s.settings(), move |st| self.settings.set(Some(st)));
     }
 
     pub fn load_skills(self) {
@@ -325,6 +338,28 @@ impl Ui {
     }
 
     pub fn select_skill(self, id: SkillId) {
-        self.skill.set(Some(id));
+        self.skill.set(Some(id.clone()));
+        self.modal.set(None);
+        self.call(
+            move |s| s.read_skill(&id),
+            move |doc| {
+                self.skill_draft.set(doc.text.clone());
+                self.skill_doc.set(Some(doc));
+                self.skill_loaded.update(|n| *n += 1);
+            },
+        );
+    }
+
+    pub fn skill_dirty(self) -> bool {
+        self.skill_doc.with(|d| {
+            d.as_ref()
+                .is_some_and(|d| d.editable && d.text != self.skill_draft.get())
+        })
+    }
+
+    /// Reloads agents and skills after a change to skills.
+    pub fn skills_changed(self) {
+        self.load_skills();
+        self.load_agents();
     }
 }

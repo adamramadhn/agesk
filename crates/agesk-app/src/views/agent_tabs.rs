@@ -55,7 +55,7 @@ pub fn skills_tab(ui: Ui) -> impl IntoElement {
                 )
                 .child(badge(label, tone));
             if detachable {
-                r = r.child(btn("Detach", move || {
+                r = r.child(btn(format!("Detach {}", s.skill), move || {
                     let (a, k) = (agent.clone(), skill.clone());
                     ui.call(
                         move |svc| svc.detach_skill(&a, &k),

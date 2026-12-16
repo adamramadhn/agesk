@@ -82,3 +82,11 @@
 - Test headless (`nsh_testing::Headless` + `EngineConfig::data_dir` + `LocalService` di tempdir): edit → simpan → file berubah → backup berisi teks asli; konflik → Overwrite; konflik → Save as Copy; persona read-only tidak bisa disimpan.
 - Temuan layout: teks path absolut yang panjang tanpa `truncate()` mendorong tombol keluar dari jendela; `Headless::press` menolak elemen di luar layar. Path sekarang di-truncate.
 - Region `dynamic` yang membaca `signal.with(..)` berjalan ulang di **setiap** `set`, walau nilainya sama. Pakai `computed(..)` (memo dengan `PartialEq`) bila region hanya bergantung pada sebagian nilai (detail agent → summary).
+
+## Catatan M6
+
+- Skill Library: daftar per library (lalu skill lokal agent) dengan badge "managed by skills CLI", jumlah error/warning validasi, dan "used by N". Detail: deskripsi, isu validasi, daftar agent pemakai (klik → buka agent), editor `SKILL.md` (read-only dengan alasan untuk skill managed / library read-only), Save, Reveal, Delete.
+- New skill dari template (form di panel detail). Delete memindahkan folder ke `<data_dir>/trash` setelah dialog yang menyebut agent pemakai dan peringatan bahwa tool di luar root mungkin masih me-link-nya.
+- Tab Skills agent: daftar "ATTACH FROM LIBRARY" (Link = symlink relatif, Copy = salinan), Detach per skill, label drift untuk salinan.
+- Test end-to-end di fixtures (termasuk `.skill-lock.json` dummy): managed read-only dan tidak bisa dihapus, create → edit → validasi, link relatif, copy, drift setelah rescan, detach (library utuh), delete ke trash.
+- Form (New skill, New agent, Adopt) tampil di panel detail, bukan overlay: lebih sederhana dan tidak butuh API overlay nsh.

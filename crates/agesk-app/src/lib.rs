@@ -82,6 +82,7 @@ pub fn shell(svc: Arc<dyn AgeskService>) -> AnyElement {
     install_menu(ui);
     ui.load_agents();
     ui.load_skills();
+    ui.load_settings();
 
     view()
         .size_full()
@@ -107,16 +108,18 @@ pub fn shell(svc: Arc<dyn AgeskService>) -> AnyElement {
                             Section::Settings => views::settings::settings_view(ui).into_element(),
                         })),
                 )
-                .child(
-                    resizable_panel().child(dynamic(move || match ui.section.get() {
+                .child(resizable_panel().child(dynamic(move || {
+                    if ui.modal.with(|m| m.is_some()) {
+                        return views::forms::form_pane(ui).into_element();
+                    }
+                    match ui.section.get() {
                         Section::Agents => views::agents::agent_detail(ui).into_element(),
                         Section::Skills => views::skills::skill_detail(ui).into_element(),
                         Section::Settings => views::settings::settings_help(ui).into_element(),
-                    })),
-                ),
+                    }
+                }))),
         )
         .child(status_bar(ui))
-        .child(views::forms::modal_layer(ui))
         .into_element()
 }
 

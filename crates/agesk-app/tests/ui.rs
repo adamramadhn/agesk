@@ -292,3 +292,116 @@ fn read_only_personas_cannot_be_saved() {
     assert_eq!(fs::read_to_string(&file).unwrap(), before);
     assert!(!app.shows("unsaved"));
 }
+
+// --- milestone 6: the skill library ---------------------------------------------
+
+#[test]
+fn skill_library_end_to_end() {
+    let fx = Fx::new();
+    let mut app = fx.start();
+    app.answer_dialogs_myself();
+    let secs = std::time::Duration::from_secs(5);
+
+    // Library: managed, duplicate and invalid skills are labelled.
+    app.wait_for("id:nav-skill-library").unwrap();
+    app.press("id:nav-skill-library").unwrap();
+    app.wait_for("id:skill-pdf-tools").unwrap();
+    assert!(app.shows("managed by skills CLI"));
+    assert!(app.shows("used by 1"));
+
+    // A managed skill is read-only and cannot be deleted.
+    app.press("id:skill-pdf-tools").unwrap();
+    app.wait_for("id:skill-editor").unwrap();
+    app.wait_for("text:read-only").unwrap();
+    assert!(
+        app.wait_for_within("id:btn-delete", std::time::Duration::from_millis(300))
+            .is_err()
+    );
+
+    // Create from the template, then edit and save.
+    app.press("id:btn-new-skill").unwrap();
+    app.wait_for("id:new-skill-name").unwrap();
+    app.type_text("id:new-skill-name", "summarize").unwrap();
+    app.type_text(
+        "id:new-skill-description",
+        "Summarize long text. Use when asked for a summary.",
+    )
+    .unwrap();
+    app.press("id:btn-create-skill").unwrap();
+    let md = fx.p("home/.agents/skills/summarize/SKILL.md");
+    wait_file(&mut app, &md, "created", |t| t.contains("name: summarize"));
+    app.wait_for_gone("text:Create Skill", secs).unwrap();
+    app.wait_for("id:skill-editor").unwrap();
+    app.wait_for_gone("text:read-only", secs).unwrap();
+    app.type_text("id:skill-editor", "Edited skill. ").unwrap();
+    app.wait_for("id:skill-dirty").unwrap();
+    app.press("id:btn-save-skill").unwrap();
+    wait_file(&mut app, &md, "saved", |t| t.contains("Edited skill. "));
+    // The text went in before `---`, so validation now reports the missing frontmatter.
+    assert!(
+        fx.svc
+            .validate_skill(&SkillId::new("summarize").unwrap())
+            .unwrap()
+            .iter()
+            .any(|i| i.code == issue_code::SKILL_NO_FRONTMATTER)
+    );
+    app.wait_for("text:1 error").unwrap();
+
+    // Attach to an agent by link and by copy.
+    app.press("id:nav-agents").unwrap();
+    app.wait_for("id:agent-plain").unwrap();
+    app.press("id:agent-plain").unwrap();
+    app.wait_for("id:tab-skills").unwrap();
+    app.press("id:tab-skills").unwrap();
+    app.wait_for("id:btn-link-summarize").unwrap();
+    app.press("id:btn-link-summarize").unwrap();
+    let link = fx.p("projects/plain/skills/summarize");
+    for _ in 0..200 {
+        if link.symlink_metadata().is_ok() {
+            break;
+        }
+        let _ = app.idle(std::time::Duration::from_millis(20));
+    }
+    let target = fs::read_link(&link).unwrap();
+    assert!(target.is_relative(), "{target:?}");
+    app.wait_for("id:btn-copy-notes").unwrap();
+    app.press("id:btn-copy-notes").unwrap();
+    let copied = fx.p("projects/plain/skills/notes/SKILL.md");
+    wait_file(&mut app, &copied, "copied", |_| true);
+    app.wait_for("text:copied").unwrap();
+
+    // Drift: the library copy changes, a rescan shows it.
+    fs::write(
+        fx.p("home/.agents/skills/notes/helper.txt"),
+        "changed in the library\n",
+    )
+    .unwrap();
+    app.press("id:btn-rescan").unwrap();
+    app.wait_for("text:copied · drifted from library").unwrap();
+
+    // Detach the link: only the link goes.
+    app.press("id:btn-detach-summarize").unwrap();
+    for _ in 0..200 {
+        if link.symlink_metadata().is_err() {
+            break;
+        }
+        let _ = app.idle(std::time::Duration::from_millis(20));
+    }
+    assert!(link.symlink_metadata().is_err());
+    assert!(md.is_file());
+
+    // Delete the new skill from the library, after the warning.
+    app.press("id:nav-skill-library").unwrap();
+    app.wait_for("id:skill-summarize").unwrap();
+    app.press("id:skill-summarize").unwrap();
+    app.wait_for("id:btn-delete").unwrap();
+    app.press("id:btn-delete").unwrap();
+    wait_dialog(&mut app);
+    let dialog = format!("{:?}", app.pending_dialog().unwrap());
+    assert!(dialog.contains("outside agesk"), "{dialog}");
+    app.answer_dialog(nsh_testing::DialogAnswer::Press("Delete".into()))
+        .unwrap();
+    app.wait_for_gone("id:skill-summarize", secs).unwrap();
+    assert!(!md.exists());
+    assert!(fs::read_dir(fx.p("data/trash")).unwrap().count() >= 1);
+}

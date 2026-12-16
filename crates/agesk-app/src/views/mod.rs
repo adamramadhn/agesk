@@ -8,3 +8,4 @@ pub mod persona;
 pub mod settings;
 pub mod skills;
 pub mod widgets;
+pub mod wizard;
