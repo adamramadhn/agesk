@@ -21,3 +21,6 @@ auth.json
 .DS_Store
 .idea/
 .vscode/
+
+# nsh generated
+.nsh/

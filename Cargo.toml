@@ -1,0 +1,14 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[workspace.dependencies]
+# Keep every nsh-* crate at the version of the pinned `nsh` CLI (see docs/NSH_NOTES.md).
+nsh-core = "0.10.0"
+nsh-base = "0.10.0"
+nsh-platform-macos = { version = "0.10.0", default-features = false, features = ["svg"] }
