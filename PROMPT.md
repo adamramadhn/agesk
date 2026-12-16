@@ -254,6 +254,7 @@ pub enum Command {
    - Deteksi *drift* untuk hasil copy lewat hash isi folder.
    - Tampilkan agent mana saja yang memakai skill tersebut.
    - Skill managed externally: read-only, dengan petunjuk "update lewat `skills` CLI".
+   - Menghapus skill dari Library selalu disertai peringatan bahwa tool di luar root yang terdaftar mungkin masih me-link-nya.
 4. **Wizard agent baru**: isi nama, runtime, template persona, skill, dan channel awal, lalu scaffold folder + manifest.
 5. **Adopt/Import**: buat manifest untuk folder yang sudah ada (pilih mode inline/registry), dan salin skill lokal ke Library (copy, bukan move).
 6. **Settings**: root dan adapter-nya (plus flag writable), Library, file env gateway untuk status secret, dan editor eksternal. Settings disimpan di `data_dir()/settings.toml`.

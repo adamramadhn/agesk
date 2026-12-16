@@ -46,8 +46,9 @@ Asumsi di prompt **sebagian besar benar**:
 - Skill: `~/.claude/skills/` dan `.claude/skills/`. Subagent: `.claude/agents/*.md`.
 - `~/.claude/settings.json` punya key **`env`**, yang bisa berisi token. Tampilan Config wajib meredaksi nilainya.
 
+
 ### Temuan terpenting: Skill Library sudah ada
-`~/.agents/skills/` dikelola CLI `skills` lewat `~/.agents/.skill-lock.json`. Dari folder ini ada **symlink relatif** di `~/.claude/skills`, dan Pi membacanya langsung.
+`~/.agents/skills/` dikelola CLI `skills` lewat `~/.agents/.skill-lock.json`. Dari folder ini ada **symlink relatif** di `~/.claude/skills` (juga dipakai tool lain di luar cakupan), dan Pi membacanya langsung.
 
 Kalau Agesk membuat Library terpisah, akan ada dua sumber kebenaran untuk skill. Usulan:
 - Jadikan `~/.agents/skills` **Library default**.
