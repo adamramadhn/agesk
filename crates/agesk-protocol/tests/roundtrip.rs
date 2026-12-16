@@ -797,3 +797,65 @@ fn errors_round_trip_with_stable_codes() {
         "invalid: name `pdf` differs from folder `pdf-tools`; name `pdf` differs from folder `pdf-tools`"
     );
 }
+
+#[test]
+fn settings_round_trip_and_defaults() {
+    let s = Settings {
+        roots: vec![
+            RootSetting {
+                path: "~/.claude".into(),
+                runtime: None,
+                writable: false,
+            },
+            RootSetting {
+                path: "/p".into(),
+                runtime: Some(RuntimeKind::Pi),
+                writable: true,
+            },
+        ],
+        libraries: vec![LibrarySetting {
+            path: "~/.agents/skills".into(),
+            writable: false,
+        }],
+        gateway_env_file: Some("~/.config/agesk-gateway/env".into()),
+        keep_versions: 5,
+        external_editor: Some("Zed".into()),
+    };
+    rt(&s);
+    let text = toml::to_string(&s).unwrap();
+    assert_eq!(toml::from_str::<Settings>(&text).unwrap(), s);
+    // An empty file is valid: every field has a default; writable is off unless set.
+    let empty: Settings = toml::from_str("[[roots]]\npath = \"/x\"\n").unwrap();
+    assert_eq!(empty.keep_versions, 20);
+    assert!(!empty.roots[0].writable);
+    assert!(empty.libraries.is_empty());
+}
+
+#[test]
+fn extra_service_types_round_trip() {
+    rt(&SkillDoc {
+        id: skill("notes"),
+        path: "/l/notes/SKILL.md".into(),
+        text: "---\nname: notes\n---\n".into(),
+        rev: Rev("r1".into()),
+        editable: false,
+        read_only_reason: Some("managed by the skills CLI".into()),
+    });
+    rt(&CreateSkillRequest {
+        name: skill("new-skill"),
+        description: "Does things.".into(),
+        library: None,
+    });
+    rt(&PersonaTemplate {
+        id: "blank".into(),
+        name: "Blank".into(),
+        text: "# {name}\n".into(),
+    });
+    rt(&FileVersion {
+        path: "/d/history/x/1-AGENTS.md".into(),
+        saved_at_ms: 1,
+    });
+    // A skill doc with a bad id is refused.
+    let bad = r#"{"id":"Bad Id","path":"/x","text":"","rev":"","editable":true}"#;
+    assert!(serde_json::from_str::<SkillDoc>(bad).is_err());
+}

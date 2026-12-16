@@ -49,3 +49,20 @@
 - **Hapus folder oleh service** (melepas skill hasil copy) dipindah ke `data_dir/trash/`, bukan dihapus permanen. Hapus file dari UI tetap memakai Trash macOS (`move_to_trash` nsh).
 - **Redaksi fail-closed.** Semua nilai di bawah `env`/`headers`/`auth`/`secrets` diredaksi apa pun nama key-nya (termasuk nilai yang tidak sensitif seperti `API_TIMEOUT_MS`).
 
+
+## Catatan M3
+
+- `agesk-service` selesai: trait `AgeskService` (sync, `Send + Sync`) dan `LocalService` di atas `agesk-core`. Dependensi: `agesk-protocol`, `agesk-core`, `toml`. `check-deps.sh` lulus untuk ketiga crate non-UI.
+- Tambahan di luar §3 PROMPT yang dibutuhkan UI: `save_persona_copy`, `persona_versions`, `persona_templates`, `read_skill`/`save_skill`, `create_skill`, `delete_skill`, `settings`/`save_settings`, `data_dir`. DTO baru di `agesk-protocol` (`Settings`, `RootSetting`, `LibrarySetting`, `SkillDoc`, `CreateSkillRequest`, `PersonaTemplate`, `FileVersion`) dengan test round-trip (protocol: 30 test).
+- 15 test service di atas salinan `fixtures/` di tempdir: daftar agent + badge, detail (lapisan persona, skill, config, file secret, status secret), simpan persona (backup, konflik, simpan sebagai salinan, symlink), config teredaksi, skill library (managed, duplikat, dipakai oleh, skill lokal), attach/detach symlink/copy, create/edit/delete skill, create/adopt agent (inline dan registry), channel (komentar dan key asing utuh, token ganda), settings, rescan.
+
+### Keputusan desain M3
+
+- **Settings** di `<data_dir>/settings.toml`. Path boleh diawali `~/`. Default pertama kali: root `~/.claude` dan `~/.pi/agent`, library `~/.agents/skills`, **semuanya read-only**; file env gateway `~/.config/agesk-gateway/env`; 20 versi backup. Root/library yang tidak ada dilewati dengan peringatan (`root_missing`, `library_missing`), bukan error.
+- **Library adalah root tulis, tapi tidak di-scan sebagai folder agent.** Flag `writable` library terpisah dari root.
+- **Id skill** = nama folder (di-slugify), unik di semua library lalu skill lokal agent (akhiran `-2` kalau bentrok). Dengan begitu `notes` dan `notes-copy` (sama-sama `name: notes`) tetap bisa dibedakan.
+- **Agent baru dibuat langsung di dalam root** (`parent_dir` harus sebuah root writable), karena scan hanya menemukan agent di root atau satu level di bawahnya.
+- **Lapisan persona** punya id berupa path absolut dan hanya bisa dibaca; `save_persona` menolaknya (`ReadOnly`).
+- **Simpan sebagai salinan**: `<nama>.copy.md`, lalu `<nama>.copy-2.md`, dst., di folder yang sama.
+- Skill lokal (bukan dari library) tidak bisa di-detach; dihapus lewat tab Files.
+- `persona_template` di `CreateAgentRequest`: id template bawaan (`blank`, `assistant`, `researcher`, `coder`) atau teks persona langsung. `{name}` diganti nama agent.

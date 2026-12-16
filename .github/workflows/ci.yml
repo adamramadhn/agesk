@@ -17,6 +17,6 @@ jobs:
           components: clippy, rustfmt
       - uses: Swatinem/rust-cache@v2
       - run: cargo fmt --all --check
-      - run: cargo clippy -p agesk-protocol -p agesk-core --all-targets --examples -- -D warnings
-      - run: cargo test -p agesk-protocol -p agesk-core
+      - run: cargo clippy -p agesk-protocol -p agesk-core -p agesk-service --all-targets --examples -- -D warnings
+      - run: cargo test -p agesk-protocol -p agesk-core -p agesk-service
       - run: ./scripts/check-deps.sh

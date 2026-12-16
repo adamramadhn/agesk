@@ -1,0 +1,15 @@
+[package]
+name = "agesk-service"
+description = "agesk's service boundary: the AgeskService trait and LocalService (direct disk access). No nsh, no async runtime."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+agesk-protocol = { path = "../agesk-protocol" }
+agesk-core = { path = "../agesk-core" }
+toml = "1"
+
+[dev-dependencies]
+tempfile = "3"

@@ -146,6 +146,9 @@ Semua argumen dan hasil `AgeskService` (§3 PROMPT) didefinisikan di `agesk-prot
 | `RedactedDoc` | file config yang nilai sensitifnya sudah diganti, beserta daftar path yang diredaksi |
 | `Issue` | `severity` (`warning` \| `error`), `code` stabil (`issue_code::*`), pesan, path |
 | `CreateAgentRequest`, `AdoptRequest`, `ScanReport` | input wizard, input Adopt, hasil rescan |
+| `Settings` (`RootSetting`, `LibrarySetting`) | isi `<data_dir>/settings.toml`: root + flag writable, library, file env gateway, jumlah backup, editor eksternal |
+| `SkillDoc`, `CreateSkillRequest` | isi `SKILL.md` + rev + alasan read-only; input "New skill" |
+| `PersonaTemplate`, `FileVersion` | template persona bawaan wizard; backup file di `<data_dir>/history` |
 
 ### AgeskError
 

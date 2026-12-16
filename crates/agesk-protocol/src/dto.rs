@@ -329,3 +329,89 @@ pub struct ScanReport {
     pub issues: Vec<Issue>,
     pub duration_ms: u64,
 }
+
+// --- settings and the extra service calls the UI needs --------------------------
+
+fn default_keep_versions() -> usize {
+    20
+}
+
+/// A folder agesk scans for agents (`[[roots]]` of `settings.toml`).
+///
+/// A leading `~/` in `path` means the user's home folder.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RootSetting {
+    pub path: PathBuf,
+    /// The runtime to try first in this root; also makes the root itself an agent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub runtime: Option<RuntimeKind>,
+    /// Whether agesk may write inside this root. Off by default.
+    #[serde(default)]
+    pub writable: bool,
+}
+
+/// A skill library (`[[libraries]]` of `settings.toml`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LibrarySetting {
+    pub path: PathBuf,
+    /// Whether agesk may create, edit or delete skills here. Off by default.
+    #[serde(default)]
+    pub writable: bool,
+}
+
+/// agesk's settings, stored as `<data_dir>/settings.toml`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Settings {
+    #[serde(default)]
+    pub roots: Vec<RootSetting>,
+    #[serde(default)]
+    pub libraries: Vec<LibrarySetting>,
+    /// The env file of `agesk-gateway`; `env:` references are checked against its names.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gateway_env_file: Option<PathBuf>,
+    /// Backups kept per file in `<data_dir>/history`.
+    #[serde(default = "default_keep_versions")]
+    pub keep_versions: usize,
+    /// An app name or path to open files with ("Open in editor"); the system default when `None`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub external_editor: Option<String>,
+}
+
+/// A `SKILL.md` and whether agesk may save it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SkillDoc {
+    pub id: SkillId,
+    pub path: PathBuf,
+    pub text: String,
+    pub rev: Rev,
+    pub editable: bool,
+    /// Why the skill is read-only (managed by the `skills` CLI, library not writable).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub read_only_reason: Option<String>,
+}
+
+/// Input of "New skill".
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CreateSkillRequest {
+    pub name: SkillId,
+    pub description: String,
+    /// The library to create it in; the first writable library when `None`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub library: Option<PathBuf>,
+}
+
+/// A built-in persona template of the new-agent wizard. `{name}` in `text` is replaced.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PersonaTemplate {
+    pub id: String,
+    pub name: String,
+    pub text: String,
+}
+
+/// A backup of a file agesk overwrote.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FileVersion {
+    pub path: PathBuf,
+    /// Milliseconds since the Unix epoch.
+    pub saved_at_ms: u64,
+}
