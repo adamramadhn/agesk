@@ -41,7 +41,7 @@ pub fn read_text(path: &Path) -> Result<Option<(String, Rev)>, AgeskError> {
 
 /// Previous versions of files agesk overwrote, kept in its data folder (never inside a root).
 ///
-/// Layout: `<dir>/<hash of the original path>/<millis>-<file name>`, plus `path.txt` naming
+/// Layout: `<dir>/<hash of the original path>/<millis>-<seq>-<file name>`, plus `path.txt` naming
 /// the original. The newest `keep` versions are kept.
 #[derive(Clone, Debug)]
 pub struct History {
@@ -74,11 +74,13 @@ impl History {
             .file_name()
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_default();
-        let mut target = dir.join(format!("{:016}-{name}", now_millis()));
-        let mut n = 1;
+        // `<millis>-<seq>-<name>`: sorts by time, and by order within one millisecond.
+        let millis = now_millis();
+        let mut n = 0u32;
+        let mut target = dir.join(format!("{millis:016}-{n:04}-{name}"));
         while target.exists() {
-            target = dir.join(format!("{:016}-{n}-{name}", now_millis()));
             n += 1;
+            target = dir.join(format!("{millis:016}-{n:04}-{name}"));
         }
         fs::write(&target, bytes).map_err(|e| io_err(&target, e))?;
         self.prune(&dir)?;
