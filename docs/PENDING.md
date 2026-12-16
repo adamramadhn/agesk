@@ -90,3 +90,13 @@
 - Tab Skills agent: daftar "ATTACH FROM LIBRARY" (Link = symlink relatif, Copy = salinan), Detach per skill, label drift untuk salinan.
 - Test end-to-end di fixtures (termasuk `.skill-lock.json` dummy): managed read-only dan tidak bisa dihapus, create → edit → validasi, link relatif, copy, drift setelah rescan, detach (library utuh), delete ke trash.
 - Form (New skill, New agent, Adopt) tampil di panel detail, bukan overlay: lebih sederhana dan tidak butuh API overlay nsh.
+
+## Catatan M7
+
+- **Channels**: kartu per binding (Telegram: aktif, referensi token, user id, grup; Native: aktif, client). Field token hanya menerima `env:NAMA`/`keychain:nama`; token mentah langsung ditolak di layar (pesan `SecretRef` tidak mengulang input) dan tidak pernah disimpan. Status: ada / tidak ada / tidak bisa dicek di mesin ini / dicek setelah disimpan. Kind yang tidak dikenal ditampilkan dan dipertahankan apa adanya. Agent yang belum diadopsi diarahkan ke Adopt.
+- **Wizard agent baru**: nama, id opsional, runtime, root writable tujuan, template persona, skill library (di-link), channel awal (disimpan nonaktif), model opsional.
+- **Adopt**: inline (hanya kalau root writable) atau registry (default untuk root read-only), id/nama/runtime, salin skill lokal ke library writable (copy, bukan move).
+- **Settings**: root (writable, runtime, hapus, tambah lewat dialog folder), library (writable, hapus, tambah), file env gateway, jumlah backup, editor eksternal. Panel kanan menjelaskan default read-only dan menampilkan folder data.
+- "Edit in <editor>" di tab Files memakai `open -a <app> <path>` (dari `blocking`) bila editor eksternal diisi.
+- Service menerima `~/` di path request (`parent_dir`, `path`, library).
+- Test headless: manifest hasil GUI di-parse ulang, komentar dan key asing (`color = "teal"`) tetap utuh; token mentah ditolak dan file tidak berubah; token ganda antar agent ditolak; Adopt lewat form; wizard membuat folder + persona template + symlink skill + channel; Adopt ke registry tanpa menulis di `~/.claude`; Settings tersimpan ke `settings.toml` dan langsung dipakai.

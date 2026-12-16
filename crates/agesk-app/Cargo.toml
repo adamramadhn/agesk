@@ -19,3 +19,5 @@ nsh-platform-macos.workspace = true
 nsh-engine.workspace = true
 nsh-testing.workspace = true
 tempfile = "3"
+toml = "1"
+serde = { version = "1", features = ["derive"] }

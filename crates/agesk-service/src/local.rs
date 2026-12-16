@@ -888,10 +888,10 @@ impl AgeskService for LocalService {
                 None,
             ));
         }
-        let parent = req
-            .parent_dir
+        let parent_dir = expand_home(&self.cfg.home, &req.parent_dir);
+        let parent = parent_dir
             .canonicalize()
-            .map_err(|e| io_err(&req.parent_dir, e))?;
+            .map_err(|e| io_err(&parent_dir, e))?;
         // The scan finds agents in a root or one level below it.
         let root = st
             .writer
@@ -984,7 +984,8 @@ impl AgeskService for LocalService {
                 None,
             ));
         }
-        let path = req.path.canonicalize().map_err(|e| io_err(&req.path, e))?;
+        let req_path = expand_home(&self.cfg.home, &req.path);
+        let path = req_path.canonicalize().map_err(|e| io_err(&req_path, e))?;
         let d = st
             .agents
             .iter()
@@ -1012,7 +1013,8 @@ impl AgeskService for LocalService {
         // Plan the skill copies before writing anything.
         let mut copies = Vec::new();
         if let Some(lib) = &req.copy_skills_to {
-            let lib = lib.canonicalize().map_err(|e| io_err(lib, e))?;
+            let lib = expand_home(&self.cfg.home, lib);
+            let lib = lib.canonicalize().map_err(|e| io_err(&lib, e))?;
             let l = st
                 .libraries
                 .iter()
@@ -1207,6 +1209,7 @@ impl AgeskService for LocalService {
         let lib =
             match &req.library {
                 Some(p) => {
+                    let p = &expand_home(&self.cfg.home, p);
                     let c = p.canonicalize().map_err(|e| io_err(p, e))?;
                     st.libraries
                         .iter()

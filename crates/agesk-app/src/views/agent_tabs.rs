@@ -85,6 +85,9 @@ pub fn files_tab(ui: Ui) -> impl IntoElement {
     scroll().flex_1().child(dynamic(move || {
         let Some(d) = detail(ui) else { return vec![] };
         let base = d.summary.path.clone();
+        let editor_app = ui
+            .settings
+            .with(|s| s.as_ref().and_then(|s| s.external_editor.clone()));
         let mut out = vec![
             view()
                 .px_4()
@@ -130,6 +133,7 @@ pub fn files_tab(ui: Ui) -> impl IntoElement {
                 });
             }));
             if !secret && !matches!(f.kind, FileKind::Dir) {
+                let abs3 = abs2.clone();
                 r = r.child(btn("Open", move || {
                     let p = abs2.clone();
                     spawn(async move {
@@ -138,11 +142,42 @@ pub fn files_tab(ui: Ui) -> impl IntoElement {
                         }
                     });
                 }));
+                if let Some(app) = editor_app.clone() {
+                    r = r.child(btn(format!("Edit in {app}"), move || {
+                        open_in(ui, app.clone(), abs3.clone())
+                    }));
+                }
             }
             out.push(r.into_element());
         }
         out
     }))
+}
+
+/// Opens `path` with the external editor from Settings (`open -a <app> <path>`).
+fn open_in(ui: Ui, app: String, path: std::path::PathBuf) {
+    ui.call(
+        move |_| {
+            let status = std::process::Command::new("/usr/bin/open")
+                .arg("-a")
+                .arg(&app)
+                .arg(&path)
+                .status()
+                .map_err(|e| AgeskError::Io {
+                    path: path.clone(),
+                    cause: e.to_string(),
+                })?;
+            if status.success() {
+                Ok(())
+            } else {
+                Err(AgeskError::Io {
+                    path,
+                    cause: format!("`open -a {app}` failed ({status})"),
+                })
+            }
+        },
+        |_| {},
+    );
 }
 
 // --- Config ----------------------------------------------------------------------

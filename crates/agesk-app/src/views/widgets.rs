@@ -87,7 +87,7 @@ pub fn btn_if(
         })
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Tone {
     Neutral,
     Warn,
