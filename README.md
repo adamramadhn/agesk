@@ -8,3 +8,7 @@ Status: tahap perencanaan. Belum ada kode.
 - [`docs/ANALYSIS.md`](docs/ANALYSIS.md): analisis dan verifikasi asumsi yang mendasari brief.
 
 Aturan repo: jangan pernah commit secret, token, alamat IP, hostname internal, atau isi folder agent asli. Secret hanya boleh muncul sebagai referensi (`env:NAMA`).
+
+## Lisensi
+
+[MIT](LICENSE).

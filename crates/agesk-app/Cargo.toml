@@ -3,6 +3,7 @@ name = "agesk-app"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
+license.workspace = true
 
 [dependencies]
 nsh-core.workspace = true

@@ -4,6 +4,7 @@ description = "agesk domain: manifests, runtime adapters, scanning, skills, safe
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
+license.workspace = true
 
 [dependencies]
 agesk-protocol = { path = "../agesk-protocol" }

@@ -4,6 +4,7 @@ description = "Shared data types and wire messages for agesk. No IO, no nsh, no 
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
+license.workspace = true
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }
