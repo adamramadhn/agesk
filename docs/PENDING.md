@@ -1,9 +1,9 @@
 # Pending
 
-## Menunggu persetujuan (gerbang M0)
+## Gerbang M0
 
-- [ ] `docs/NSH_NOTES.md` disetujui (termasuk keputusan trait `AgeskService` sync + `blocking`).
-- [ ] `docs/ADAPTERS.md` disetujui.
+- [x] `docs/NSH_NOTES.md` disetujui (trait `AgeskService` sync + `blocking`).
+- [x] `docs/ADAPTERS.md` disetujui.
 
 ## Ditunda dari MVP
 
@@ -26,3 +26,11 @@
 - `nsh run --target macos` pertama: build crate 4m10s + runner macOS debug 3m30s. Window tampil (1080×750, terverifikasi lewat CoreGraphics; screenshot tidak bisa diambil karena terminal tidak punya izin Screen Recording).
 - `target/` sekitar 5 GB setelah M0.
 - Ukuran window: `nsh run` tidak memakai `main.rs`, jadi `AppOptions.size` tidak berlaku. Ukuran awal diatur lewat atribut `app_window()` di M4.
+
+## Catatan M1
+
+- `agesk-protocol` selesai: id, secret ref, channel binding, conversation key, pesan gateway, DTO, dan error service. Dependensi: `serde`, `serde_json` (dev: `toml`).
+- 28 test round-trip/golden/validasi lulus. Clippy `-D warnings` bersih.
+- `scripts/check-deps.sh` memeriksa bahwa `agesk-protocol`/`-core`/`-service` tidak bergantung ke `nsh-*`/`tokio`.
+- Belum ada CI (GitHub Actions). Jalankan `cargo test -p agesk-protocol` dan `scripts/check-deps.sh` secara lokal. CI ditambahkan setelah `agesk-core` ada.
+- Keputusan desain yang perlu diketahui: di WebSocket, `InboundMessage` dibedakan dari `Command` karena tidak punya field `type`. Kalau ini terasa rapuh, saat gateway dibangun bisa dibungkus dengan `{ "type": "message", ... }` (bump ke v2 sebelum ada client).
