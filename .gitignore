@@ -1,0 +1,23 @@
+# Rust / nsh
+/target/
+**/target/
+.nsh/
+dist/
+
+# Secrets — never commit
+.env
+.env.*
+*.pem
+*.key
+*.p12
+auth.json
+*cred*
+*secret*
+!**/secret_policy*
+*.sqlite
+*.db
+
+# OS / editor
+.DS_Store
+.idea/
+.vscode/
