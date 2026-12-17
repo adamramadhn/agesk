@@ -16,6 +16,7 @@ agesk-core = { path = "../agesk-core" }
 agesk-service = { path = "../agesk-service" }
 anyhow = "1"
 libc = "0.2"
+reqwest = { version = "0.13", default-features = false, features = ["rustls", "json", "http2"] }
 rusqlite = { version = "0.44", features = ["bundled"] }
 uuid = { version = "1", features = ["v4"] }
 serde = { version = "1", features = ["derive"] }

@@ -1,6 +1,6 @@
 # Rencana: agent di VPS lewat `agesk-gateway`
 
-Status: **rencana, belum dikerjakan.** Mengikuti [`ROADMAP.md`](ROADMAP.md) §1 dan [`PROTOCOL.md`](PROTOCOL.md), dengan keputusan pengguna (Desember 2026):
+Status: **G1–G4 dibangun** (Desember 2026). G1–G3 sudah dicoba di Mac; G4 (Telegram) menunggu uji dengan bot sungguhan. Berikutnya G5 (deploy VPS). Cara pakai: [`GATEWAY.md`](GATEWAY.md). Mengikuti [`ROADMAP.md`](ROADMAP.md) §1 dan [`PROTOCOL.md`](PROTOCOL.md), dengan keputusan pengguna (Desember 2026):
 
 | Topik | Keputusan |
 |---|---|
@@ -69,14 +69,21 @@ Crate baru `crates/agesk-gateway` (binary, boleh tokio; tiga crate non-UI tetap 
 | Fase | Isi | Hasil yang bisa dicoba |
 |---|---|---|
 | **G0. Persiapan VPS** (oleh Anda, dipandu) | Tailscale, user `agesk`, login `claude` dan `pi` (GLM) sebagai user itu, clone repo agent, file env berisi token bot baru, rustup atau binary hasil build. | `claude -p "hai"` dan `pi -p "hai"` jalan sebagai user `agesk`. |
-| **G1. Kerangka gateway** | Crate `agesk-gateway`, `gateway.toml`, registry agent, `check`, CI build Linux. | `agesk-gateway check` di VPS menampilkan agent dan binding. |
-| **G2. Runner** | `PiRunner` dan `ClaudeRunner`, mode `chat` di terminal, timeout dan penutupan proses. | Chat dengan agent Pi dan Claude lewat SSH, streaming, `/new`, `/stop`. |
-| **G3. Sesi** | SQLite, resume setelah gateway restart, `/sessions`, `/switch`, idempotensi. | Restart gateway, percakapan lanjut. |
-| **G4. Telegram** | Polling per bot, allowlist, streaming edit, slash command, penanganan 409 (pi-gateway). | Chat dengan agent dari HP lewat bot Telegram. |
+| **G1. Kerangka gateway** ✅ | Crate `agesk-gateway`, `gateway.toml`, registry agent, `check`, CI build Linux. | `agesk-gateway check` di VPS menampilkan agent dan binding. |
+| **G2. Runner** ✅ | `PiRunner` dan `ClaudeRunner`, mode `chat` di terminal, timeout dan penutupan proses. | Chat dengan agent Pi dan Claude lewat SSH, streaming, `/new`, `/stop`. |
+| **G3. Sesi** ✅ | SQLite, resume setelah gateway restart, `/sessions`, `/switch`, idempotensi. | Restart gateway, percakapan lanjut. |
+| **G4. Telegram** ✅ | Polling per bot, allowlist, streaming edit, slash command, penanganan 409 (pi-gateway). | Chat dengan agent dari HP lewat bot Telegram. |
 | **G5. Deploy** | Unit systemd (user `agesk`, restart otomatis), timer `git pull`, `docs/DEPLOY_VPS.md`, binary rilis (`x86_64`/`aarch64` Linux) dari CI. | Gateway hidup terus setelah reboot VPS. |
 | **G6. Nanti** | `NativeChannel` (WebSocket lewat `tailscale serve`), endpoint admin, `RemoteService` di agesk.app, `agesk-chat`. | — |
 
 Test: sesuai aturan proyek, test baru hanya dibuat bila diminta. Verifikasi tiap fase dilakukan manual (`check`, `chat`, bot sungguhan) plus clippy/fmt/check-deps.
+
+## Catatan implementasi (G1–G4)
+
+- Reload: `SIGHUP` (watcher file dan `/reload` admin belum ada).
+- Sesi: `/switch` memakai nomor sesi dari `/sessions` (id baris SQLite, stabil). Judul sesi = awal pesan pertama, disimpan di database (chmod 600) dan hanya ditampilkan ke percakapan yang sama.
+- Batas paralel `max_sessions` menghitung giliran yang sedang berjalan; proses yang menganggur ditutup setelah `idle_minutes`.
+- Pesan yang masuk saat agent sibuk diantrikan di gateway untuk kedua runtime (bukan `follow_up` Pi), supaya perilakunya sama.
 
 ## Keputusan terbuka
 

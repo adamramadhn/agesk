@@ -11,6 +11,7 @@ Keputusan yang masih berlaku, dikumpulkan dari brief dan log milestone (keduanya
 
 ## Lapisan crate
 
+- `agesk-gateway` (binary) boleh memakai tokio, reqwest (rustls), dan rusqlite. Ia membaca agent lewat `LocalService` (hanya method baca, di `spawn_blocking`) dan tidak pernah menulis ke root agent.
 - `agesk-protocol`, `agesk-core`, dan `agesk-service` bebas nsh dan tokio; `scripts/check-deps.sh` (juga di CI) menjaganya. Hanya `agesk-app` yang bergantung ke nsh.
 - Trait `AgeskService` **sync** dan `Send + Sync`. UI memanggilnya di `blocking` nsh; `RemoteService` nanti bisa memakai HTTP client blocking. Alasan lengkap di `NSH_NOTES.md`.
 - UI tidak menyentuh disk sendiri. Semua lewat service, kecuali panggilan Finder nsh (`reveal_path`, `open_path`, `move_to_trash`) pada path yang diberikan service.

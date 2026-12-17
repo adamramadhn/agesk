@@ -103,7 +103,6 @@ impl Conversation {
 
     /// Idle and past `limit`: closes the runtime process (the session stays stored).
     /// `true` when it closed one.
-    #[allow(dead_code)] // Telegram (G4)
     pub async fn close_if_idle(&mut self, limit: Duration) -> bool {
         if self.is_busy() || !self.queue.is_empty() || self.last_active.elapsed() < limit {
             return false;

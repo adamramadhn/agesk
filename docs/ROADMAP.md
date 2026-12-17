@@ -14,6 +14,7 @@ Urutan kasar. Semua tipe yang dibutuhkan lintas proses sudah ada di `agesk-proto
 - Tab Files memberi tahu bila daftar terpotong (batas 400 entri).
 - Ukuran window awal dari `nsh.json` `"window"` (1240×800, minimal 900×560) dan posisi terakhir dipulihkan.
 - CI macOS untuk `agesk-app` (clippy + test headless) di `main`.
+- `agesk-gateway` G1–G4 ([`GATEWAY.md`](GATEWAY.md)): `check`, `chat` di terminal, runner Pi (`--mode rpc`) dan Claude Code (`stream-json`), sesi di SQLite, Telegram (long polling, allowlist, streaming edit).
 
 ## Masih terbuka
 
@@ -27,8 +28,8 @@ Urutan kasar. Semua tipe yang dibutuhkan lintas proses sudah ada di `agesk-proto
   - `TelegramChannel`: **satu bot per agent** (validasi token ganda sudah ada di `agesk-core`). Slash command dipetakan ke `Command` (`/new`, `/sessions`, `/switch`, `/compact`, `/stop`, `/model`, `/thinking`, `/status`).
   - `NativeChannel`: WebSocket `/v1/ws` + HTTP `/v1/...` lewat HTTPS `tailscale serve`, token per client (registry client di gateway, bukan di manifest).
 - Trait `Runner`:
-  - `PiRpcRunner`: `pi --mode rpc --no-session` (JSONL lewat stdio).
-  - `ClaudeCodeRunner`: `claude -p --output-format stream-json` (verifikasi flag di versi terpasang).
+  - `PiRunner`: `pi --mode rpc --session-dir …` (JSONL lewat stdio). Sudah ada.
+  - `ClaudeRunner`: `claude -p` stream-json dua arah. Sudah ada.
 - Routing sesi dengan SQLite, key = `ConversationKey` (bentuk string). Idempotensi lewat `client_msg_id`.
 - Referensi `env:` di-resolve dari file env gateway (default `~/.config/agesk-gateway/env`), yang sama dengan yang dicek GUI.
 - Endpoint admin untuk `RemoteService` (DTO `AgeskService` apa adanya).

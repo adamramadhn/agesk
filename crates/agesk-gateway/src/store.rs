@@ -238,7 +238,6 @@ impl Store {
     }
 
     /// `true` the first time `(channel, msg_id)` is seen.
-    #[allow(dead_code)] // Telegram (G4)
     pub async fn first_seen(&self, channel: &str, msg_id: &str) -> Result<bool> {
         let (channel, msg_id) = (channel.to_owned(), msg_id.to_owned());
         self.with(move |c| {
@@ -251,7 +250,6 @@ impl Store {
         .await
     }
 
-    #[allow(dead_code)] // Telegram (G4)
     pub async fn get(&self, key: &str) -> Result<Option<String>> {
         let key = key.to_owned();
         self.with(move |c| {
@@ -263,7 +261,6 @@ impl Store {
         .await
     }
 
-    #[allow(dead_code)] // Telegram (G4)
     pub async fn set(&self, key: &str, value: &str) -> Result<()> {
         let (key, value) = (key.to_owned(), value.to_owned());
         self.with(move |c| {

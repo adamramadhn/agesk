@@ -1,15 +1,24 @@
 //! `agesk-gateway`: runs agesk agents (Pi, Claude Code) behind chat channels.
 //! See docs/GATEWAY_PLAN.md.
 
+/// A line on stderr (journald adds the time under systemd). Never message text or secrets.
+#[macro_export]
+macro_rules! log {
+    ($($t:tt)*) => { eprintln!("agesk-gateway: {}", format!($($t)*)) };
+}
+
 mod chat;
 mod check;
 mod commands;
 mod config;
 mod conversation;
 mod registry;
+mod run;
 mod runner;
 mod runtime;
+mod secrets;
 mod store;
+mod telegram;
 
 use anyhow::{Result, bail};
 use std::path::PathBuf;
@@ -18,6 +27,8 @@ const USAGE: &str = "\
 usage: agesk-gateway [--config <gateway.toml>] <command>
 
 commands:
+  run              serve every agent with an enabled Telegram binding
+                   (SIGHUP reloads agents, SIGTERM stops)
   check            list agents, channels, secret status and runtime versions
   chat <agent-id> [--new]
                    talk to an agent in this terminal; continues the last session
@@ -59,6 +70,7 @@ async fn real_main() -> Result<()> {
     };
     let cfg = config::Config::load(config.as_deref())?;
     match cmd.as_str() {
+        "run" => run::run(cfg).await,
         "check" => check::run(&cfg).await,
         "chat" => {
             let fresh = rest.iter().any(|a| a == "--new");
