@@ -20,3 +20,17 @@ jobs:
       - run: cargo clippy -p agesk-protocol -p agesk-core -p agesk-service --all-targets --examples -- -D warnings
       - run: cargo test -p agesk-protocol -p agesk-core -p agesk-service
       - run: ./scripts/check-deps.sh
+
+  app:
+    # The nsh UI crate: clippy and the headless UI tests (nsh_testing). macOS runners cost
+    # about ten times Linux minutes, so this runs on main and on demand, not on every PR.
+    if: github.event_name != 'pull_request'
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo clippy -p agesk-app --all-targets -- -D warnings
+      - run: cargo test -p agesk-app
