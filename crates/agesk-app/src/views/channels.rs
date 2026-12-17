@@ -180,7 +180,7 @@ pub fn channels_form(ui: Ui) -> impl IntoElement {
                 view()
                     .p_4()
                     .gap_2()
-                    .child(body("Channels live in the agent's manifest, and this agent has none yet."))
+                    .child(body("Channels say how people reach this agent (a Telegram bot, the agesk-chat app). They are kept in its manifest, and this agent has none yet: adopt it first."))
                     .child(row().child(primary_btn("Adopt This Agent…", move || ui.modal.set(Some(Modal::Adopt(id.clone()))))))
                     .into_element(),
             ];
@@ -193,10 +193,10 @@ pub fn channels_form(ui: Ui) -> impl IntoElement {
         let rev = d.manifest_rev.clone().unwrap_or_else(Rev::absent);
 
         let mut top = view().px_4().py_2().gap_2().child(muted(
-            "Bot tokens are references (env:NAME or keychain:name), never the token itself. One Telegram bot serves one agent. Only the configuration is saved; agesk-gateway runs the channels later.",
+            "How people reach this agent once agesk-gateway runs it. agesk only saves the settings here; nothing is sent yet. A Telegram bot serves one agent, and its token is never stored: write where the gateway finds it (env:NAME or keychain:name).",
         ));
         if !editable {
-            top = top.child(badge("read-only: the agent's root is not writable", Tone::Neutral));
+            top = top.child(badge_tip("read-only", Tone::Neutral, "The manifest is in a read-only root. Mark the root writable in Settings to change channels."));
         } else {
             top = top.child(
                 row()
@@ -204,7 +204,7 @@ pub fn channels_form(ui: Ui) -> impl IntoElement {
                         drafts.with(|v| v.push(draft_of(&ChannelBinding::Telegram(Default::default()))));
                         shape.update(|n| *n += 1);
                     }))
-                    .child(btn("Add Native", move || {
+                    .child(btn("Add agesk-chat", move || {
                         drafts.with(|v| v.push(draft_of(&ChannelBinding::Native(Default::default()))));
                         shape.update(|n| *n += 1);
                     }))
@@ -245,7 +245,7 @@ pub fn channels_form(ui: Ui) -> impl IntoElement {
             let _ = shape.get();
             let n = drafts.with(|v| v.len());
             if n == 0 {
-                return vec![view().px_4().py_2().child(muted("No channels.")).into_element()];
+                return vec![view().px_4().py_2().child(muted("No channels yet. Add a Telegram bot or the agesk-chat app above.")).into_element()];
             }
             (0..n)
                 .map(|i| channel_card(i, drafts, shape, secrets.clone(), editable).into_element())
@@ -292,10 +292,12 @@ fn channel_card(
                 .child(view().flex_1())
                 .child(check("Enabled", enabled, &format!("ch-{i}-enabled")));
             if editable {
-                head = head.child(btn(format!("Remove {i}"), remove));
+                head = head.child(btn_as(&format!("btn-remove-{i}"), "Remove", remove));
             }
             card.child(head)
-                .child(heading("BOT TOKEN REFERENCE"))
+                .child(heading(
+                    "BOT TOKEN: WHERE THE GATEWAY FINDS IT (env:NAME or keychain:name)",
+                ))
                 .child(text_input(
                     token,
                     "env:TELEGRAM_BOT_TOKEN_MYAGENT",
@@ -311,7 +313,7 @@ fn channel_card(
                                     Tone::Error => "refused",
                                     Tone::Info => "present",
                                     Tone::Warn => "missing",
-                                    _ => "status",
+                                    _ => "not checked",
                                 },
                                 tone,
                             ))
@@ -319,7 +321,9 @@ fn channel_card(
                             .into_element(),
                     ]
                 }))
-                .child(heading("ALLOWED TELEGRAM USER IDS (comma separated)"))
+                .child(heading(
+                    "TELEGRAM USERS ALLOWED TO TALK TO IT (numeric user ids, comma separated)",
+                ))
                 .child(text_input(
                     users,
                     "123456789, 987654321",
@@ -336,14 +340,14 @@ fn channel_card(
             enabled, clients, ..
         } => {
             let mut head = row()
-                .child(title("Native (agesk-chat)"))
+                .child(title("agesk-chat app"))
                 .child(view().flex_1())
                 .child(check("Enabled", enabled, &format!("ch-{i}-enabled")));
             if editable {
-                head = head.child(btn(format!("Remove {i}"), remove));
+                head = head.child(btn_as(&format!("btn-remove-{i}"), "Remove", remove));
             }
             card.child(head)
-                .child(heading("ALLOWED CLIENTS (device names, comma separated)"))
+                .child(heading("DEVICES ALLOWED TO CHAT (names, comma separated)"))
                 .child(text_input(
                     clients,
                     "my-macbook, my-android",
@@ -360,7 +364,7 @@ fn channel_card(
                 ))
                 .child(view().flex_1());
             if editable {
-                head = head.child(btn(format!("Remove {i}"), remove));
+                head = head.child(btn_as(&format!("btn-remove-{i}"), "Remove", remove));
             }
             card.child(head).child(muted(
                 "A channel kind this agesk does not know; it is kept in the manifest as it is.",

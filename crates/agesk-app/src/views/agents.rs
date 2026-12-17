@@ -1,7 +1,7 @@
 //! The Agents section: the list (grouped by runtime, filtered) and the detail pane.
 
 use super::widgets::*;
-use crate::state::{Modal, Tab, Ui};
+use crate::state::{Modal, Section, Tab, Ui};
 use agesk_protocol::*;
 use nsh_base::{button, theme};
 use nsh_core::element::input;
@@ -23,13 +23,25 @@ fn has_error(issues: &[Issue]) -> bool {
 pub fn agent_badges(a: &AgentSummary) -> View {
     let mut r = row().gap_1();
     if !a.adopted() {
-        r = r.child(badge("not adopted", Tone::Neutral));
+        r = r.child(badge_tip(
+            "not adopted",
+            Tone::Neutral,
+            "No agesk manifest yet. Persona and skills work without one; adopt the agent to give it channels and a model.",
+        ));
     }
     if !a.writable {
-        r = r.child(badge("read-only", Tone::Neutral));
+        r = r.child(badge_tip(
+            "read-only",
+            Tone::Neutral,
+            "Its folder is in a root agesk may not write to: you can look, not edit. Mark the root writable in Settings to edit it.",
+        ));
     }
     if has_error(&a.issues) {
-        r = r.child(badge("error", Tone::Error));
+        r = r.child(badge_tip(
+            "error",
+            Tone::Error,
+            "Something is wrong with this agent. Open it to see the problem under its name.",
+        ));
     }
     r
 }
@@ -63,6 +75,28 @@ pub fn agent_list(ui: Ui) -> impl IntoElement {
                     ui.modal.set(Some(Modal::NewAgent))
                 }))),
         )
+        // First run: nothing is writable, so say why nothing can be edited yet.
+        .child(dynamic(move || {
+            let read_only = ui.settings.with(|s| {
+                s.as_ref()
+                    .is_some_and(|s| !s.roots.iter().any(|r| r.writable))
+            });
+            if !read_only {
+                return vec![];
+            }
+            vec![
+                view()
+                    .p_2()
+                    .child(note(
+                        "agesk is only reading your folders. To create or edit agents, mark a folder writable in Settings (start with one project folder).",
+                        Some((
+                            "Open Settings".into(),
+                            Box::new(move || ui.section.set(Section::Settings)),
+                        )),
+                    ))
+                    .into_element(),
+            ]
+        }))
         .child(scroll().flex_1().child(dynamic(move || {
             let q = ui.filter.get().to_lowercase();
             let agents: Vec<AgentSummary> = ui
@@ -78,9 +112,9 @@ pub fn agent_list(ui: Ui) -> impl IntoElement {
                 .collect();
             if agents.is_empty() {
                 let msg = if ui.agents.with(|a| a.is_empty()) {
-                    "No agents found. Add a root in Settings, or create one."
+                    "No agents yet. agesk looks for them in the roots listed in Settings: add the folder that holds your agents there, or create one with New agent."
                 } else {
-                    "No agent matches the search."
+                    "No agent matches the search. It looks in names, ids and paths."
                 };
                 return vec![view().p_4().child(muted(msg)).into_element()];
             }
@@ -142,7 +176,7 @@ pub fn agent_detail(ui: Ui) -> impl IntoElement {
         None => vec![
             empty(
                 "No agent selected",
-                "Choose an agent from the list, or press Cmd+N to create one.",
+                "Choose an agent from the list, or press ⌘N to create one.",
             )
             .into_element(),
         ],
@@ -202,6 +236,7 @@ fn header(ui: Ui, s: &AgentSummary) -> impl IntoElement {
             storage,
             s.id
         )))
+        .children(access_notes(ui, s))
         .children(issues.into_iter().map(|i| {
             let tone = if i.severity == Severity::Error {
                 Tone::Error
@@ -222,6 +257,37 @@ fn header(ui: Ui, s: &AgentSummary) -> impl IntoElement {
                     None => i.message.clone(),
                 }))
         }))
+}
+
+/// What the user can do with this agent, when something holds them back.
+fn access_notes(ui: Ui, s: &AgentSummary) -> Vec<AnyElement> {
+    let mut out = Vec::new();
+    if !s.writable {
+        out.push(
+            note(
+                "Read-only: agesk does not write in this folder, so its persona and skills can be viewed but not edited.",
+                Some((
+                    "Change in Settings".into(),
+                    Box::new(move || ui.section.set(Section::Settings)),
+                )),
+            )
+            .into_element(),
+        );
+    }
+    if !s.adopted() {
+        out.push(
+            note(
+                if s.writable {
+                    "Not adopted yet. Its persona and skills can be edited now; Adopt adds an agent.toml so it can also have channels and a model."
+                } else {
+                    "Not adopted yet. Adopt keeps a manifest in agesk's registry (nothing is written in this folder) so it can have channels and a model."
+                },
+                None,
+            )
+            .into_element(),
+        );
+    }
+    out
 }
 
 fn tabs(ui: Ui) -> impl IntoElement {

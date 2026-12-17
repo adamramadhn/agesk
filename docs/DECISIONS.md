@@ -51,5 +51,7 @@ Keputusan yang masih berlaku, dikumpulkan dari brief dan log milestone (keduanya
 ## UI
 
 - Form (New agent, Adopt, Edit agent, New skill) tampil di panel detail, bukan overlay.
+- **UI menjelaskan dirinya sendiri.** Setiap tombol atau fitur yang tidak tersedia disertai alasannya, di tempat yang sama, beserta satu aksi untuk mengubahnya (misalnya "Change in Settings"). Badge punya tooltip berisi arti statusnya. Mode baca-saja saat pertama dibuka diumumkan lewat banner. Notifikasi berhasil hilang sendiri setelah 6 detik; pesan error tetap sampai ditutup. Bahasa UI: Inggris.
 - Riwayat persona: daftar backup dan diff baris terhadap teks di editor. **Load into Editor** memuat versi lama sebagai draft; disk baru berubah setelah ⌘S, yang juga mem-backup teks yang diganti (jadi restore bisa dibatalkan).
-- Edit agent: `name`, `workdir` (relatif, tanpa `..`), dan `model` (provider, id, thinking). Channel diedit di tab Channels; id, runtime, dan mode penyimpanan tidak berubah setelah adopsi.
+- Edit agent: `name`, `workdir` (relatif, tanpa `..`), dan `model` (provider, id, thinking).
+- **Model picker** (popover nsh-base) dipakai wizard dan Edit…. Katalog di `<data_dir>/models.toml` (bukan di kode), jadi model baru tidak butuh build ulang; isi default: model Anthropic untuk Claude Code dan Pi. Level thinking per runtime (Claude Code: low–max; Pi: off–xhigh; runtime lain: semua). Untuk Pi, provider dan model dari `~/.pi/agent/models.json` ikut ditampilkan; dari file itu hanya `providers.<nama>` dan `models[].id`/`name` yang dibaca. *Default* = tidak menulis `model` ke manifest. Ikon provider berupa monogram huruf, bukan logo merek. Channel diedit di tab Channels; id, runtime, dan mode penyimpanan tidak berubah setelah adopsi.

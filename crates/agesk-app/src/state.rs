@@ -213,9 +213,22 @@ impl Ui {
         self.error.set(Some(describe(e)));
     }
 
+    /// Shows a confirmation in the status bar; it goes away by itself after a few seconds
+    /// (errors stay until dismissed).
     pub fn tell(self, msg: impl Into<String>) {
-        self.notice.set(Some(msg.into()));
+        let msg: String = msg.into();
+        self.notice.set(Some(msg.clone()));
         self.error.set(None);
+        self.owner.get().run(move || {
+            set_timeout(Duration::from_secs(6), move || {
+                if self
+                    .notice
+                    .with_untracked(|n| n.as_deref() == Some(msg.as_str()))
+                {
+                    self.notice.set(None);
+                }
+            });
+        });
     }
 
     /// Reloads the agent list, and the open agent's detail.
@@ -360,7 +373,7 @@ impl Ui {
         );
     }
 
-    /// Puts a backup's text in the editor as an unsaved draft (saved with Cmd+S like any
+    /// Puts a backup's text in the editor as an unsaved draft (saved with ⌘S like any
     /// edit, which also backs up the text it replaces).
     pub fn load_version_into_editor(self, text: String) {
         self.draft.set(text);

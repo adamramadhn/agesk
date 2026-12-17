@@ -62,7 +62,7 @@ pub fn persona_tab(ui: Ui) -> impl IntoElement {
             let agent = d.summary.id.clone();
             let a2 = agent.clone();
             let mut col = view().px_4().py_2().gap_2().child(
-                row().flex_wrap().child(heading("FILES")).children(
+                row().flex_wrap().child(heading("PERSONA FILES")).children(
                     d.persona_files
                         .into_iter()
                         .map(move |f| file_chip(ui, agent.clone(), f, false)),
@@ -72,6 +72,9 @@ pub fn persona_tab(ui: Ui) -> impl IntoElement {
                 col = col.child(
                     row()
                         .flex_wrap()
+                        .tooltip(tip(
+                            "The runtime reads these too, before this agent's own files: the global persona and those of parent folders. Edit them where they live.",
+                        ))
                         .child(heading("ALSO LOADED (READ-ONLY)"))
                         .children(
                             d.persona_layers
@@ -132,9 +135,23 @@ fn toolbar(ui: Ui) -> impl IntoElement {
             };
             let mut out = Vec::new();
             if !editable {
-                out.push(badge("read-only", Tone::Neutral).into_element());
+                out.push(
+                    badge_tip(
+                        "read-only",
+                        Tone::Neutral,
+                        "This file is shown, not edited: its folder is in a read-only root, or it is a layer loaded from another folder.",
+                    )
+                    .into_element(),
+                );
             } else if new {
-                out.push(badge("new file", Tone::Neutral).into_element());
+                out.push(
+                    badge_tip(
+                        "new file",
+                        Tone::Neutral,
+                        "The runtime would read this file, but it does not exist yet. Saving creates it.",
+                    )
+                    .into_element(),
+                );
             }
             if ui.dirty() {
                 out.push(
@@ -147,12 +164,7 @@ fn toolbar(ui: Ui) -> impl IntoElement {
         }))
         .child(btn_if(
             "History",
-            move || {
-                ui.editing.with(|e| {
-                    e.as_ref()
-                        .is_some_and(|e| e.editable && !e.doc.rev.is_absent())
-                })
-            },
+            move || ui.editing.with(|e| e.as_ref().is_some_and(|e| e.editable)),
             move || {
                 if ui.history.with_untracked(|h| h.is_some()) {
                     ui.history.set(None);
@@ -172,7 +184,7 @@ pub fn revert(ui: Ui) {
     }
 }
 
-/// Saves the open persona file (Cmd+S). On a conflict, asks what to do.
+/// Saves the open persona file (⌘S). On a conflict, asks what to do.
 pub fn save(ui: Ui) {
     let Some(e) = ui.editing.get_untracked() else {
         return;
@@ -425,7 +437,7 @@ fn history_panel(ui: Ui) -> impl IntoElement {
             };
             if h.versions.is_empty() {
                 return vec![
-                    muted("No backups yet. agesk keeps the previous text each time it saves this file.")
+                    muted("No earlier versions yet. Each time agesk saves this file, the text it replaces is kept here.")
                         .p_3()
                         .into_element(),
                 ];
@@ -461,7 +473,7 @@ fn history_panel(ui: Ui) -> impl IntoElement {
             return vec![
                 empty(
                     "Choose a version",
-                    "Backups are the text a save replaced, newest first.",
+                    "Nothing changes on disk until you load a version and save it.",
                 )
                 .into_element(),
             ];
@@ -489,8 +501,10 @@ fn history_panel(ui: Ui) -> impl IntoElement {
                 .border_b_1()
                 .border_color(move || theme().border)
                 .child(
-                    muted("− removed and + added if you load this version into the editor")
-                        .flex_1(),
+                    muted(
+                        "Lines with − go away and lines with + come back if you load this version.",
+                    )
+                    .flex_1(),
                 )
                 .child(primary_btn("Load into Editor", move || {
                     ui.load_version_into_editor(t2.clone())
@@ -505,7 +519,14 @@ fn history_panel(ui: Ui) -> impl IntoElement {
             row()
                 .px_4()
                 .py_1()
-                .child(heading("HISTORY").flex_1())
+                .child(
+                    view()
+                        .flex_1()
+                        .child(heading("HISTORY"))
+                        .child(muted(
+                            "Earlier versions of this file, newest first. Pick one to compare it with the editor.",
+                        )),
+                )
                 .child(btn("Close", move || ui.history.set(None))),
         )
         .child(view().flex_1().flex_row().child(list).child(detail))

@@ -63,6 +63,62 @@ fn section(label: &str, child: impl IntoElement) -> AnyElement {
         .into_element()
 }
 
+/// The library skills as chips to choose, filtered by `query`.
+fn skill_chips(
+    library: Vec<SkillId>,
+    chosen: Signal<Vec<String>>,
+    query: Signal<String>,
+) -> impl IntoElement {
+    view().child(dynamic(move || {
+        let q = query.get().trim().to_lowercase();
+        let shown: Vec<SkillId> = library
+            .iter()
+            .filter(|s| q.is_empty() || s.as_str().contains(&q))
+            .cloned()
+            .collect();
+        if shown.is_empty() {
+            return vec![muted("No skill matches the filter.").into_element()];
+        }
+        vec![
+            row()
+                .flex_wrap()
+                .children(shown.into_iter().map(move |s| {
+                    let (k1, k2, k3) = (s.to_string(), s.to_string(), s.to_string());
+                    button()
+                        .test_id(&format!("wizard-skill-{s}"))
+                        .px_3()
+                        .py_1()
+                        .rounded(px(6.0))
+                        .bg(move || {
+                            if chosen.with(|v| v.contains(&k1)) {
+                                theme().primary
+                            } else {
+                                theme().secondary
+                            }
+                        })
+                        .child(text(k3).text_size(px(12.0)).text_color(move || {
+                            if chosen.with(|v| v.contains(&k2)) {
+                                theme().primary_foreground
+                            } else {
+                                theme().secondary_foreground
+                            }
+                        }))
+                        .on_press(move || {
+                            let k = s.to_string();
+                            chosen.update(|v| {
+                                if let Some(i) = v.iter().position(|x| *x == k) {
+                                    v.remove(i);
+                                } else {
+                                    v.push(k);
+                                }
+                            })
+                        })
+                }))
+                .into_element(),
+        ]
+    }))
+}
+
 /// The new-agent wizard: name, runtime, folder, persona template, skills, first channels.
 pub fn new_agent(ui: Ui) -> impl IntoElement {
     let name = signal(String::new());
@@ -75,8 +131,7 @@ pub fn new_agent(ui: Ui) -> impl IntoElement {
     let token = signal(String::new());
     let native = signal(false);
     let clients = signal(String::new());
-    let provider = signal(String::new());
-    let model = signal(String::new());
+    let model: Signal<Option<ModelSpec>> = signal(None);
 
     let roots: Vec<(PathBuf, String)> = ui
         .settings
@@ -105,24 +160,70 @@ pub fn new_agent(ui: Ui) -> impl IntoElement {
         field(
             "ID (optional)",
             id,
-            "derived from the name: research-agent",
+            "leave empty to make it from the name",
             "wizard-id",
         )
         .into_element(),
         section(
             "RUNTIME",
-            choices(runtime, runtime_options(), "wizard-runtime"),
+            view()
+                .gap_1()
+                .child(choices(runtime, runtime_options(), "wizard-runtime"))
+                .child(muted(move || {
+                    match runtime.get() {
+                        RuntimeKind::ClaudeCode => {
+                            "For the Claude Code CLI: a CLAUDE.md persona and .claude/skills/."
+                        }
+                        RuntimeKind::Pi => "For Pi: an AGENTS.md persona and .pi/skills/.",
+                        RuntimeKind::Generic => "Not tied to a runtime: a persona.md and skills/.",
+                    }
+                    .to_owned()
+                })),
         ),
     ];
     if roots.is_empty() {
         fields.push(section(
             "FOLDER",
-            muted("No writable root. Add a root in Settings and mark it writable first."),
+            note(
+                "No folder is writable yet, so agesk has nowhere to create the agent. Mark a root writable in Settings first.",
+                Some((
+                    "Open Settings".into(),
+                    Box::new(move || {
+                        ui.modal.set(None);
+                        ui.section.set(Section::Settings);
+                    }),
+                )),
+            ),
         ));
     } else {
         fields.push(section(
             "CREATE INSIDE (a writable root)",
-            choices(parent, roots, "wizard-root"),
+            view()
+                .gap_1()
+                .child(choices(parent, roots, "wizard-root"))
+                .child(
+                    muted(move || {
+                        let n = name.get();
+                        let given = id.get();
+                        if n.trim().is_empty() && given.trim().is_empty() {
+                            return "Type a name to see where the agent goes.".to_owned();
+                        }
+                        let folder = match given.trim() {
+                            "" => slug(&n),
+                            g => g.to_owned(),
+                        };
+                        let (persona, skills_dir) = match runtime.get() {
+                            RuntimeKind::ClaudeCode => ("CLAUDE.md", ".claude/skills/"),
+                            RuntimeKind::Pi => ("AGENTS.md", ".pi/skills/"),
+                            RuntimeKind::Generic => ("persona.md", "skills/"),
+                        };
+                        format!(
+                            "Creates the folder {}/{folder}/ with {persona}, {skills_dir} and agent.toml.",
+                            parent.get().display()
+                        )
+                    })
+                    .test_id("wizard-preview"),
+                ),
         ));
     }
     fields.push(section(
@@ -137,84 +238,97 @@ pub fn new_agent(ui: Ui) -> impl IntoElement {
         })),
     ));
     if !library.is_empty() {
+        let query = signal(String::new());
+        let total = library.len();
         fields.push(section(
-            "SKILLS FROM THE LIBRARY (linked)",
-            row()
-                .flex_wrap()
-                .children(library.into_iter().map(move |s| {
-                    let (k1, k2, k3) = (s.to_string(), s.to_string(), s.to_string());
-                    button()
-                        .test_id(&format!("wizard-skill-{s}"))
-                        .px_3()
-                        .py_1()
-                        .rounded(px(6.0))
-                        .bg(move || {
-                            if skills.with(|v| v.contains(&k1)) {
-                                theme().primary
-                            } else {
-                                theme().secondary
-                            }
-                        })
-                        .child(text(k3).text_size(px(12.0)).text_color(move || {
-                            if skills.with(|v| v.contains(&k2)) {
-                                theme().primary_foreground
-                            } else {
-                                theme().secondary_foreground
-                            }
-                        }))
-                        .on_press(move || {
-                            let k = s.to_string();
-                            skills.update(|v| {
-                                if let Some(i) = v.iter().position(|x| *x == k) {
-                                    v.remove(i);
-                                } else {
-                                    v.push(k);
-                                }
-                            })
-                        })
-                })),
+            "SKILLS FROM THE LIBRARY (optional)",
+            view()
+                .gap_2()
+                .child(muted(
+                    "Chosen skills are linked, not copied: the agent uses the library's version, so later edits to a skill reach it too. Change them any time in the Skills tab.",
+                ))
+                .child(
+                    row()
+                        .child(view().flex_1().child(field(
+                            "",
+                            query,
+                            &format!("Filter {total} skills"),
+                            "wizard-skill-filter",
+                        )))
+                        .child(muted(move || match skills.with(|v| v.len()) {
+                            0 => "none chosen".to_owned(),
+                            n => format!("{n} chosen"),
+                        })),
+                )
+                .child(skill_chips(library, skills, query)),
         ));
     }
+    // A token reference that names this agent, as an example.
+    let token_example = move || {
+        let folder = match id.get_untracked().trim() {
+            "" => slug(&name.get_untracked()),
+            g => g.to_owned(),
+        };
+        format!(
+            "env:TELEGRAM_BOT_TOKEN_{}",
+            folder.to_uppercase().replace('-', "_")
+        )
+    };
     fields.push(section(
-        "CHANNELS (saved disabled; enable them in the Channels tab)",
+        "CHANNELS (optional)",
         view()
             .gap_2()
-            .child(check("Telegram bot", telegram, "wizard-telegram"))
-            .child(field(
-                "BOT TOKEN REFERENCE",
-                token,
-                "env:TELEGRAM_BOT_TOKEN_MYAGENT",
-                "wizard-token",
+            .child(muted(
+                "How people will reach this agent once agesk-gateway runs it. They are saved switched off; turn them on in the Channels tab when the gateway is ready.",
             ))
-            .child(check("Native (agesk-chat)", native, "wizard-native"))
-            .child(field(
-                "ALLOWED CLIENTS",
-                clients,
-                "my-macbook",
-                "wizard-clients",
-            )),
+            .child(check("Telegram bot", telegram, "wizard-telegram"))
+            .child(dynamic(move || {
+                if !telegram.get() {
+                    return vec![];
+                }
+                vec![
+                    view()
+                        .pl_6()
+                        .gap_1()
+                        .child(field(
+                            "BOT TOKEN: WHERE THE GATEWAY FINDS IT",
+                            token,
+                            &token_example(),
+                            "wizard-token",
+                        ))
+                        .child(muted(
+                            "Write env:NAME (a variable in the gateway env file) or keychain:name. Never paste the token itself: agesk refuses it.",
+                        ))
+                        .into_element(),
+                ]
+            }))
+            .child(check("agesk-chat app", native, "wizard-native"))
+            .child(dynamic(move || {
+                if !native.get() {
+                    return vec![];
+                }
+                vec![
+                    view()
+                        .pl_6()
+                        .child(field(
+                            "DEVICES ALLOWED TO CHAT (names, comma separated)",
+                            clients,
+                            "my-macbook, my-android",
+                            "wizard-clients",
+                        ))
+                        .into_element(),
+                ]
+            })),
     ));
     fields.push(section(
         "MODEL (optional)",
-        row()
-            .child(view().flex_1().child(field(
-                "PROVIDER",
-                provider,
-                "anthropic",
-                "wizard-provider",
-            )))
-            .child(view().flex_1().child(field(
-                "MODEL ID",
-                model,
-                "claude-sonnet-5-5",
-                "wizard-model",
-            ))),
+        super::model_picker::model_picker(ui, runtime, model, "wizard-model"),
     ));
 
     form_frame(
         ui,
         "New agent",
-        "Creates a folder with a persona file, a skills folder and agent.toml. Nothing outside the chosen root is touched.",
+        "A new agent gets its own folder inside a writable root, with a persona file, a skills folder and agent.toml. Nothing outside that folder is touched.",
         fields,
         "Create Agent",
         move || {
@@ -261,18 +375,7 @@ pub fn new_agent(ui: Ui) -> impl IntoElement {
                     ..Default::default()
                 }));
             }
-            let opt = |s: String| {
-                let s = s.trim().to_owned();
-                (!s.is_empty()).then_some(s)
-            };
-            let model_spec = match (opt(provider.get_untracked()), opt(model.get_untracked())) {
-                (None, None) => None,
-                (provider, id) => Some(ModelSpec {
-                    provider,
-                    id,
-                    thinking: None,
-                }),
-            };
+            let model_spec = model.get_untracked();
             let skills: Vec<SkillId> = skills
                 .get_untracked()
                 .into_iter()
@@ -360,20 +463,34 @@ pub fn adopt(ui: Ui, agent: AgentId) -> AnyElement {
     }
     let mut fields = vec![
         field("NAME", name, "Agent name", "adopt-name").into_element(),
-        field("ID", id, "kebab-case id", "adopt-id").into_element(),
+        field(
+            "ID (lowercase letters, digits and -; how the gateway and other tools name it)",
+            id,
+            "e.g. research",
+            "adopt-id",
+        )
+        .into_element(),
         section(
             "RUNTIME",
             choices(runtime, runtime_options(), "adopt-runtime"),
         ),
         section(
             "WHERE THE MANIFEST LIVES",
-            choices(storage, storages, "adopt-storage"),
+            view()
+                .gap_1()
+                .child(choices(storage, storages, "adopt-storage"))
+                .child(muted(move || {
+                    match storage.get() {
+                        ManifestStorage::Inline => "agent.toml goes in the agent's folder, next to its persona. Commit it with the project.",
+                        _ => "The manifest stays in agesk's data folder and nothing is written in the agent's folder. Best for ~/.claude and other folders you keep read-only.",
+                    }
+                    .to_owned()
+                })),
         ),
     ];
     if !s.writable {
-        fields.push(muted(
-            "The folder's root is read-only, so the manifest goes to agesk's registry and nothing is written in the folder.",
-        ).into_element());
+        fields
+            .push(muted("Its root is read-only, so only the registry is offered.").into_element());
     }
     if local_skills > 0 {
         match &library {
@@ -401,7 +518,7 @@ pub fn adopt(ui: Ui, agent: AgentId) -> AnyElement {
         ui,
         format!("Adopt {}", s.name),
         format!(
-            "{} has no manifest yet. Adopting writes one.",
+            "Adopting gives this agent a manifest: an id, a name and a runtime, plus a place for its channels and model. Its persona and skills stay as they are. Folder: {}",
             s.path.display()
         ),
         fields,
@@ -440,19 +557,6 @@ pub fn adopt(ui: Ui, agent: AgentId) -> AnyElement {
     .into_element()
 }
 
-fn thinking_options() -> Vec<(Option<ThinkingLevel>, String)> {
-    vec![
-        (None, "Default".into()),
-        (Some(ThinkingLevel::Off), "Off".into()),
-        (Some(ThinkingLevel::Minimal), "Minimal".into()),
-        (Some(ThinkingLevel::Low), "Low".into()),
-        (Some(ThinkingLevel::Medium), "Medium".into()),
-        (Some(ThinkingLevel::High), "High".into()),
-        (Some(ThinkingLevel::Xhigh), "Xhigh".into()),
-        (Some(ThinkingLevel::Max), "Max".into()),
-    ]
-}
-
 /// Edits an adopted agent's manifest: name, workdir, model. Comments and keys agesk does
 /// not know are kept.
 pub fn edit_agent(ui: Ui, agent: AgentId) -> impl IntoElement {
@@ -469,12 +573,10 @@ pub fn edit_agent(ui: Ui, agent: AgentId) -> impl IntoElement {
             .child(muted("This agent has no manifest yet; adopt it first."))
             .into_element();
     };
-    let model = d.model.clone().unwrap_or_default();
     let name = signal(d.summary.name.clone());
     let workdir = signal(d.workdir.display().to_string());
-    let provider = signal(model.provider.clone().unwrap_or_default());
-    let model_id = signal(model.id.clone().unwrap_or_default());
-    let thinking = signal(model.thinking);
+    let model: Signal<Option<ModelSpec>> = signal(d.model.clone());
+    let runtime = signal(d.summary.runtime);
     let file = match d.summary.storage {
         ManifestStorage::Registry => "its manifest in agesk's registry",
         _ => "agent.toml",
@@ -491,25 +593,7 @@ pub fn edit_agent(ui: Ui, agent: AgentId) -> impl IntoElement {
         .into_element(),
         section(
             "MODEL (optional)",
-            view()
-                .gap_2()
-                .child(
-                    row()
-                        .child(view().flex_1().child(field(
-                            "PROVIDER",
-                            provider,
-                            "anthropic",
-                            "edit-provider",
-                        )))
-                        .child(view().flex_1().child(field(
-                            "MODEL ID",
-                            model_id,
-                            "claude-sonnet-5-5",
-                            "edit-model",
-                        ))),
-                )
-                .child(heading("THINKING"))
-                .child(choices(thinking, thinking_options(), "edit-thinking")),
+            super::model_picker::model_picker(ui, runtime, model, "edit-model"),
         ),
     ];
 
@@ -530,11 +614,7 @@ pub fn edit_agent(ui: Ui, agent: AgentId) -> impl IntoElement {
             let edit = AgentEdit {
                 name: name.get_untracked(),
                 workdir: PathBuf::from(opt(wd).unwrap_or_else(|| ".".into())),
-                model: Some(ModelSpec {
-                    provider: opt(provider.get_untracked()),
-                    id: opt(model_id.get_untracked()),
-                    thinking: thinking.get_untracked(),
-                }),
+                model: model.get_untracked(),
             };
             let (agent, rev) = (agent.clone(), rev.clone());
             let a2 = agent.clone();

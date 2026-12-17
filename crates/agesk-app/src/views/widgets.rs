@@ -208,3 +208,90 @@ pub fn check(label: &str, value: Signal<bool>, test_id: &str) -> impl IntoElemen
         .child(body(label))
         .on_press(move || value.update(|v| *v = !*v))
 }
+
+/// The content of a hover hint: a short plain-language explanation.
+pub fn tip(message: impl Into<String>) -> AnyElement {
+    let message: String = message.into();
+    view()
+        .max_w(px(320.0))
+        .px_2()
+        .py_1()
+        .rounded(px(6.0))
+        .border_1()
+        .border_color(move || theme().border)
+        .bg(move || theme().popover)
+        .child(
+            text(message)
+                .text_size(px(12.0))
+                .text_color(move || theme().popover_foreground),
+        )
+        .into_element()
+}
+
+/// A badge that explains itself on hover.
+pub fn badge_tip(label: impl Into<String>, tone: Tone, explain: impl Into<String>) -> View {
+    badge(label, tone).tooltip(tip(explain))
+}
+
+/// An explanation in a pane: what this state means, and optionally the one action that
+/// changes it.
+pub fn note(message: impl Into<String>, action: Option<(String, Box<dyn Fn()>)>) -> View {
+    let message: String = message.into();
+    let mut r = row()
+        .items_start()
+        .px_3()
+        .py_2()
+        .rounded(px(8.0))
+        .bg(move || theme().muted)
+        .child(
+            text(message)
+                .flex_1()
+                .text_size(px(12.0))
+                .text_color(move || theme().foreground),
+        );
+    if let Some((label, on)) = action {
+        r = r.child(btn(label, on));
+    }
+    r
+}
+
+/// A push button whose test id is given, for labels that repeat (one per row).
+pub fn btn_as(
+    test_id: &str,
+    label: impl Into<String>,
+    on: impl Fn() + 'static,
+) -> impl IntoElement {
+    let label: String = label.into();
+    button()
+        .test_id(test_id)
+        .accessibility_label(SharedString::from(label.clone()))
+        .px_3()
+        .py_1()
+        .rounded(px(6.0))
+        .border_1()
+        .border_color(move || theme().border)
+        .bg(move || theme().secondary)
+        .child(
+            text(label)
+                .text_size(px(12.0))
+                .text_color(move || theme().secondary_foreground),
+        )
+        .on_press(on)
+}
+
+/// `name` as agesk turns it into an id and folder name (lowercase ASCII letters and
+/// digits, `-` between words, at most 64 characters; `agent` when nothing is left).
+pub fn slug(name: &str) -> String {
+    let mut out = String::new();
+    for c in name.chars() {
+        if c.is_ascii_alphanumeric() {
+            out.push(c.to_ascii_lowercase());
+        } else if !out.ends_with('-') && !out.is_empty() {
+            out.push('-');
+        }
+    }
+    let mut out = out.trim_end_matches('-').to_owned();
+    out.truncate(64);
+    let out = out.trim_end_matches('-').to_owned();
+    if out.is_empty() { "agent".into() } else { out }
+}

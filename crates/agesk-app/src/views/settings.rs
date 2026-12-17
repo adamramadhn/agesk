@@ -50,6 +50,18 @@ fn opt_input(value: Signal<String>, placeholder: &str, test_id: &str) -> impl In
         .text_color(move || theme().foreground)
 }
 
+/// [`small`] that explains itself on hover.
+fn small_tip(
+    label: String,
+    test_id: String,
+    explain: &str,
+    on: impl Fn() + 'static,
+) -> impl IntoElement {
+    view()
+        .tooltip(tip(explain))
+        .child(small(label, test_id, on))
+}
+
 /// Asks for a folder and hands it to `then`.
 fn pick_folder(ui: Ui, title: &'static str, then: impl FnOnce(PathBuf) + 'static) {
     spawn(async move {
@@ -90,12 +102,38 @@ pub fn settings_view(ui: Ui) -> impl IntoElement {
             );
             let keep = signal(current.keep_versions.to_string());
             let editor_app = signal(current.external_editor.clone().unwrap_or_default());
+            // Whether the form differs from the saved settings.
+            let saved = current.clone();
+            let unsaved = dynamic(move || {
+                let _ = shape.get();
+                let lists_changed = draft.with(|d| {
+                    d.roots != saved.roots || d.libraries != saved.libraries
+                });
+                let env_saved = saved
+                    .gateway_env_file
+                    .as_ref()
+                    .map(|p| p.display().to_string())
+                    .unwrap_or_default();
+                let changed = lists_changed
+                    || env_file.get().trim() != env_saved
+                    || keep.get().trim() != saved.keep_versions.to_string()
+                    || editor_app.get().trim()
+                        != saved.external_editor.clone().unwrap_or_default();
+                if changed {
+                    vec![badge("unsaved changes", Tone::Warn).into_element()]
+                } else {
+                    vec![]
+                }
+            });
 
             let lists = dynamic(move || {
                 let _ = shape.get();
                 let s = draft.get();
                 let mut out: Vec<AnyElement> =
-                    vec![heading("ROOTS (folders scanned for agents)").into_element()];
+                    vec![
+                        heading("ROOTS: FOLDERS AGESK SCANS FOR AGENTS").into_element(),
+                        muted("A root is an agent itself (~/.claude, ~/.pi/agent) or a folder holding agents, one per subfolder. agesk edits files only in roots where editing is allowed.").into_element(),
+                    ];
                 for (i, r) in s.roots.iter().enumerate() {
                     let writable = r.writable;
                     out.push(
@@ -107,9 +145,9 @@ pub fn settings_view(ui: Ui) -> impl IntoElement {
                                 row()
                                     .child(small(
                                         if writable {
-                                            "writable".into()
+                                            "Editing allowed".into()
                                         } else {
-                                            "read-only".into()
+                                            "Read-only · click to allow editing".into()
                                         },
                                         format!("root-{i}-writable"),
                                         move || {
@@ -119,12 +157,18 @@ pub fn settings_view(ui: Ui) -> impl IntoElement {
                                             shape.update(|n| *n += 1);
                                         },
                                     ))
-                                    .child(small(
+                                    .child(small_tip(
                                         format!(
-                                            "runtime: {}",
-                                            r.runtime.map(|k| k.as_str()).unwrap_or("auto")
+                                            "Runtime: {}",
+                                            match r.runtime {
+                                                None => "auto-detect",
+                                                Some(RuntimeKind::ClaudeCode) => "Claude Code",
+                                                Some(RuntimeKind::Pi) => "Pi",
+                                                Some(RuntimeKind::Generic) => "Generic",
+                                            }
                                         ),
                                         format!("root-{i}-runtime"),
+                                        "Which runtime this folder's agents are for. Auto-detect reads each folder's files; click to choose another.",
                                         move || {
                                             draft.with(|s| {
                                                 s.roots[i].runtime =
@@ -133,9 +177,10 @@ pub fn settings_view(ui: Ui) -> impl IntoElement {
                                             shape.update(|n| *n += 1);
                                         },
                                     ))
-                                    .child(small(
-                                        "remove".into(),
+                                    .child(small_tip(
+                                        "Remove".into(),
                                         format!("root-{i}-remove"),
+                                        "Stops scanning this folder after you save. Nothing on disk is deleted.",
                                         move || {
                                             draft.with(|s| {
                                                 s.roots.remove(i);
@@ -164,6 +209,7 @@ pub fn settings_view(ui: Ui) -> impl IntoElement {
                         .into_element(),
                 );
                 out.push(heading("SKILL LIBRARIES").into_element());
+                out.push(muted("Folders of shared skills that agents link to or copy from. Skills installed by the `skills` CLI are only linked, never edited.").into_element());
                 for (i, l) in s.libraries.iter().enumerate() {
                     let writable = l.writable;
                     out.push(
@@ -175,9 +221,9 @@ pub fn settings_view(ui: Ui) -> impl IntoElement {
                                 row()
                                     .child(small(
                                         if writable {
-                                            "writable".into()
+                                            "Editing allowed".into()
                                         } else {
-                                            "read-only".into()
+                                            "Read-only · click to allow editing".into()
                                         },
                                         format!("lib-{i}-writable"),
                                         move || {
@@ -187,9 +233,10 @@ pub fn settings_view(ui: Ui) -> impl IntoElement {
                                             shape.update(|n| *n += 1);
                                         },
                                     ))
-                                    .child(small(
-                                        "remove".into(),
+                                    .child(small_tip(
+                                        "Remove".into(),
                                         format!("lib-{i}-remove"),
+                                        "Stops using this library after you save. Nothing on disk is deleted.",
                                         move || {
                                             draft.with(|s| {
                                                 s.libraries.remove(i);
@@ -278,7 +325,8 @@ pub fn settings_view(ui: Ui) -> impl IntoElement {
                                 ui.load_skills();
                             },
                         );
-                    })))
+                    }))
+                    .child(unsaved))
                     .into_element(),
             ]
         }))

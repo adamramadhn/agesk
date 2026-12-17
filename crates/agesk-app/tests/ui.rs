@@ -151,7 +151,7 @@ fn browse_agents_tabs_and_redacted_config() {
 
     app.press("id:tab-channels").unwrap();
     app.wait_for("text:Telegram").unwrap();
-    app.wait_for("text:Native (agesk-chat)").unwrap();
+    app.wait_for("text:agesk-chat app").unwrap();
 
     // Reveal in Finder asks the platform for the agent's folder.
     app.press("id:btn-reveal-in-finder").unwrap();

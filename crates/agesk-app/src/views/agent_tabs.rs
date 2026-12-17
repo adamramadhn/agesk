@@ -24,19 +24,48 @@ fn state_label(s: &AttachState) -> (String, Tone) {
     }
 }
 
+/// What each attach state means, for its badge's hint.
+fn state_tip(s: &AttachState) -> &'static str {
+    match s {
+        AttachState::Linked { .. } => {
+            "A link to the library's skill: edits to the skill in the library reach this agent."
+        }
+        AttachState::Copied { drift: false } => {
+            "An independent copy of a library skill, the same as the library's for now."
+        }
+        AttachState::Copied { drift: true } => {
+            "An independent copy that no longer matches the library's version. Detach it and link or copy it again to take the library's version."
+        }
+        AttachState::Local => {
+            "Exists only in this agent's folder, not in a library. Remove it from the Files tab."
+        }
+        AttachState::Broken { .. } => {
+            "The link points to a skill that is gone. Detach it to clean up."
+        }
+    }
+}
+
 pub fn skills_tab(ui: Ui) -> impl IntoElement {
     scroll().flex_1().child(dynamic(move || {
         let Some(d) = detail(ui) else { return vec![] };
-        let mut out: Vec<AnyElement> = vec![super::skills::attach_bar(ui, &d).into_element()];
+        let mut out: Vec<AnyElement> = vec![
+            view()
+                .px_4()
+                .pt_3()
+                .pb_1()
+                .child(heading(format!("THIS AGENT'S SKILLS ({})", d.skills.len())))
+                .into_element(),
+        ];
         if d.skills.is_empty() {
             out.push(
                 view()
-                    .p_4()
-                    .child(muted("No skills in this agent's skills folder."))
+                    .px_4()
+                    .py_2()
+                    .child(muted("No skills yet. Add some from the library below."))
                     .into_element(),
             );
         }
-        for s in d.skills {
+        for s in d.skills.iter().cloned() {
             let (label, tone) = state_label(&s.state);
             let detachable = d.summary.writable && !matches!(s.state, AttachState::Local);
             let agent = d.summary.id.clone();
@@ -51,24 +80,29 @@ pub fn skills_tab(ui: Ui) -> impl IntoElement {
                         .flex_1()
                         .gap_1()
                         .child(body(s.skill.to_string()))
-                        .child(muted(s.path.display().to_string())),
+                        .child(muted(s.path.display().to_string()).truncate()),
                 )
-                .child(badge(label, tone));
+                .child(badge_tip(label, tone, state_tip(&s.state)));
             if detachable {
-                r = r.child(btn(format!("Detach {}", s.skill), move || {
-                    let (a, k) = (agent.clone(), skill.clone());
-                    ui.call(
-                        move |svc| svc.detach_skill(&a, &k),
-                        move |_| {
-                            ui.tell("Skill detached");
-                            ui.load_agents();
-                            ui.load_skills();
-                        },
-                    );
-                }));
+                r = r.child(btn_as(
+                    &format!("btn-detach-{}", s.skill),
+                    "Detach",
+                    move || {
+                        let (a, k) = (agent.clone(), skill.clone());
+                        ui.call(
+                            move |svc| svc.detach_skill(&a, &k),
+                            move |_| {
+                                ui.tell("Skill detached; the library keeps its copy");
+                                ui.load_agents();
+                                ui.load_skills();
+                            },
+                        );
+                    },
+                ));
             }
             out.push(r.into_element());
         }
+        out.push(super::skills::attach_bar(ui, &d).into_element());
         out
     }))
 }
