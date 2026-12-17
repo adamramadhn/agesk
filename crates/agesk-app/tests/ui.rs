@@ -184,6 +184,23 @@ fn browse_agents_tabs_and_redacted_config() {
 
 // --- milestone 5: editing a persona ---------------------------------------------
 
+/// Opens the Skills tab's library dropdown and waits for `row` in it. The tab is rebuilt
+/// after each attach (once for the agent, once for the skill list), which closes a
+/// dropdown opened in between, so press again until the row shows.
+fn open_attach(app: &mut Headless, row: &str) {
+    for _ in 0..20 {
+        app.wait_for("id:attach-trigger").unwrap();
+        app.press("id:attach-trigger").unwrap();
+        if app
+            .wait_for_within(row, std::time::Duration::from_millis(500))
+            .is_ok()
+        {
+            return;
+        }
+    }
+    panic!("{row} never showed in the library dropdown");
+}
+
 fn wait_notice(app: &mut Headless, prefix: &'static str) {
     app.wait_until(prefix, std::time::Duration::from_secs(5), move |s| {
         s.texts().iter().any(|t| t.starts_with(prefix))
@@ -359,9 +376,7 @@ fn skill_library_end_to_end() {
     app.press("id:agent-plain").unwrap();
     app.wait_for("id:tab-skills").unwrap();
     app.press("id:tab-skills").unwrap();
-    app.wait_for("id:attach-trigger").unwrap();
-    app.press("id:attach-trigger").unwrap();
-    app.wait_for("id:btn-link-summarize").unwrap();
+    open_attach(&mut app, "id:btn-link-summarize");
     app.press("id:btn-link-summarize").unwrap();
     let link = fx.p("projects/plain/skills/summarize");
     for _ in 0..200 {
@@ -372,9 +387,7 @@ fn skill_library_end_to_end() {
     }
     let target = fs::read_link(&link).unwrap();
     assert!(target.is_relative(), "{target:?}");
-    app.wait_for("id:attach-trigger").unwrap();
-    app.press("id:attach-trigger").unwrap();
-    app.wait_for("id:btn-copy-notes").unwrap();
+    open_attach(&mut app, "id:btn-copy-notes");
     app.press("id:btn-copy-notes").unwrap();
     let copied = fx.p("projects/plain/skills/notes/SKILL.md");
     wait_file(&mut app, &copied, "copied", |_| true);
