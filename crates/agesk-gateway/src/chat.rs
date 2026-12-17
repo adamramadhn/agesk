@@ -5,8 +5,9 @@ use crate::commands::{self, Input};
 use crate::config::Config;
 use crate::conversation::{Conversation, Reply, Sent};
 use crate::registry::Registry;
-use crate::runner::{AgentSpec, AnyRunner, RunnerEvent};
-use agesk_protocol::Command;
+use crate::runner::{AgentSpec, RunnerEvent};
+use crate::store::Store;
+use agesk_protocol::{ChannelKind, Command, ConversationKey};
 use anyhow::Result;
 use std::io::Write;
 use tokio::io::{AsyncBufReadExt, BufReader};
@@ -43,13 +44,20 @@ impl Screen {
     }
 }
 
-pub async fn run(cfg: &Config, agent_id: &str) -> Result<()> {
+/// The terminal's conversation key: one per agent and local user.
+fn terminal_key(agent: &str) -> String {
+    let user = std::env::var("USER").ok();
+    ConversationKey::new(ChannelKind::Other("terminal".into()), agent, None, user).to_string()
+}
+
+pub async fn run(cfg: &Config, agent_id: &str, fresh: bool) -> Result<()> {
     let reg = Registry::open(cfg).await?;
     let detail = reg.find(agent_id).await?;
     let agent = AgentSpec::from_detail(&detail);
+    let store = Store::open(&cfg.database)?;
     let (tx, mut rx) = mpsc::unbounded_channel();
-    let runner = AnyRunner::new(&agent, &cfg.claude, &cfg.state_dir, None, tx)?;
-    let mut conv = Conversation::new(agent.clone(), runner);
+    let key = terminal_key(&agent.id);
+    let mut conv = Conversation::open(cfg, store, key, agent.clone(), fresh, tx).await?;
 
     println!(
         "{} ({}) in {}\n/help lists commands, /quit or Ctrl-D leaves, Ctrl-C stops a turn.",
@@ -57,6 +65,13 @@ pub async fn run(cfg: &Config, agent_id: &str) -> Result<()> {
         agent.runtime.as_str(),
         agent.cwd.display()
     );
+    if let Some(s) = conv.resumed().await? {
+        println!(
+            "Continuing session #{}{} (/new starts another).",
+            s.id,
+            s.title.map(|t| format!(" “{t}”")).unwrap_or_default()
+        );
+    }
     let mut screen = Screen {
         at_line_start: true,
         streamed: false,

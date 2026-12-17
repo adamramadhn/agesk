@@ -116,8 +116,6 @@ pub fn parse_thinking(s: &str) -> Option<ThinkingLevel> {
 }
 
 /// One runtime conversation.
-// `switch_session` and `session` are for the session store (G3).
-#[allow(dead_code)]
 pub trait Runner: Send {
     /// Starts a turn (or, while one runs, queues the text after it). Events follow.
     fn prompt(&mut self, text: &str) -> impl Future<Output = Result<()>> + Send;

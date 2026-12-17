@@ -9,6 +9,7 @@ mod conversation;
 mod registry;
 mod runner;
 mod runtime;
+mod store;
 
 use anyhow::{Result, bail};
 use std::path::PathBuf;
@@ -18,7 +19,9 @@ usage: agesk-gateway [--config <gateway.toml>] <command>
 
 commands:
   check            list agents, channels, secret status and runtime versions
-  chat <agent-id>  talk to an agent in this terminal
+  chat <agent-id> [--new]
+                   talk to an agent in this terminal; continues the last session
+                   unless --new
 
 AGESK_GATEWAY_DEBUG=1 prints runtime command lines and stderr.
 
@@ -57,10 +60,13 @@ async fn real_main() -> Result<()> {
     let cfg = config::Config::load(config.as_deref())?;
     match cmd.as_str() {
         "check" => check::run(&cfg).await,
-        "chat" => match rest.get(1) {
-            Some(id) => chat::run(&cfg, id).await,
-            None => bail!("usage: agesk-gateway chat <agent-id>"),
-        },
+        "chat" => {
+            let fresh = rest.iter().any(|a| a == "--new");
+            match rest.iter().skip(1).find(|a| !a.starts_with("--")) {
+                Some(id) => chat::run(&cfg, id, fresh).await,
+                None => bail!("usage: agesk-gateway chat <agent-id> [--new]"),
+            }
+        }
         other => bail!("unknown command {other:?}\n\n{USAGE}"),
     }
 }
