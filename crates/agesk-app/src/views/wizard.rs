@@ -439,3 +439,114 @@ pub fn adopt(ui: Ui, agent: AgentId) -> AnyElement {
     )
     .into_element()
 }
+
+fn thinking_options() -> Vec<(Option<ThinkingLevel>, String)> {
+    vec![
+        (None, "Default".into()),
+        (Some(ThinkingLevel::Off), "Off".into()),
+        (Some(ThinkingLevel::Minimal), "Minimal".into()),
+        (Some(ThinkingLevel::Low), "Low".into()),
+        (Some(ThinkingLevel::Medium), "Medium".into()),
+        (Some(ThinkingLevel::High), "High".into()),
+        (Some(ThinkingLevel::Xhigh), "Xhigh".into()),
+        (Some(ThinkingLevel::Max), "Max".into()),
+    ]
+}
+
+/// Edits an adopted agent's manifest: name, workdir, model. Comments and keys agesk does
+/// not know are kept.
+pub fn edit_agent(ui: Ui, agent: AgentId) -> impl IntoElement {
+    let detail = ui.detail.get_untracked().filter(|d| d.summary.id == agent);
+    let Some(d) = detail else {
+        return view()
+            .p_4()
+            .child(muted("Select the agent again to edit it."))
+            .into_element();
+    };
+    let Some(rev) = d.manifest_rev.clone() else {
+        return view()
+            .p_4()
+            .child(muted("This agent has no manifest yet; adopt it first."))
+            .into_element();
+    };
+    let model = d.model.clone().unwrap_or_default();
+    let name = signal(d.summary.name.clone());
+    let workdir = signal(d.workdir.display().to_string());
+    let provider = signal(model.provider.clone().unwrap_or_default());
+    let model_id = signal(model.id.clone().unwrap_or_default());
+    let thinking = signal(model.thinking);
+    let file = match d.summary.storage {
+        ManifestStorage::Registry => "its manifest in agesk's registry",
+        _ => "agent.toml",
+    };
+
+    let fields = vec![
+        field("NAME", name, "Research assistant", "edit-name").into_element(),
+        field(
+            "WORKDIR",
+            workdir,
+            ". (the agent's folder) or a folder inside it",
+            "edit-workdir",
+        )
+        .into_element(),
+        section(
+            "MODEL (optional)",
+            view()
+                .gap_2()
+                .child(
+                    row()
+                        .child(view().flex_1().child(field(
+                            "PROVIDER",
+                            provider,
+                            "anthropic",
+                            "edit-provider",
+                        )))
+                        .child(view().flex_1().child(field(
+                            "MODEL ID",
+                            model_id,
+                            "claude-sonnet-5-5",
+                            "edit-model",
+                        ))),
+                )
+                .child(heading("THINKING"))
+                .child(choices(thinking, thinking_options(), "edit-thinking")),
+        ),
+    ];
+
+    form_frame(
+        ui,
+        format!("Edit {}", d.summary.name),
+        format!(
+            "Changes {file}. Comments and keys agesk does not know are kept, and the previous version goes to agesk's history. Channels are edited in the Channels tab."
+        ),
+        fields,
+        "Save Changes",
+        move || {
+            let opt = |s: String| {
+                let s = s.trim().to_owned();
+                (!s.is_empty()).then_some(s)
+            };
+            let wd = workdir.get_untracked();
+            let edit = AgentEdit {
+                name: name.get_untracked(),
+                workdir: PathBuf::from(opt(wd).unwrap_or_else(|| ".".into())),
+                model: Some(ModelSpec {
+                    provider: opt(provider.get_untracked()),
+                    id: opt(model_id.get_untracked()),
+                    thinking: thinking.get_untracked(),
+                }),
+            };
+            let (agent, rev) = (agent.clone(), rev.clone());
+            let a2 = agent.clone();
+            ui.call(
+                move |s| s.update_agent(&agent, edit, rev),
+                move |_| {
+                    ui.tell(format!("Saved {a2}'s manifest"));
+                    ui.modal.set(None);
+                    ui.load_agents();
+                },
+            );
+        },
+    )
+    .into_element()
+}

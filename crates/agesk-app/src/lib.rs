@@ -31,7 +31,10 @@ pub fn App() -> impl IntoElement {
     app_window()
         .id("main")
         .title("agesk")
+        // Keep in step with nsh.json's "window": the runner opens the window by that,
+        // before this component runs.
         .default_size(size(px(1240.0), px(800.0)))
+        .restore_bounds(true)
         .content(boot)
 }
 
@@ -72,14 +75,23 @@ pub fn boot() -> AnyElement {
         if !ready.get() {
             return empty("Loading…", "Scanning agent folders.").into_element();
         }
-        shell(slot.get().expect("ready"))
+        shell_with(slot.get().expect("ready"), true)
     })
 }
 
 /// The three panes, the status bar and the application menu.
 pub fn shell(svc: Arc<dyn AgeskService>) -> AnyElement {
+    shell_with(svc, false)
+}
+
+/// [`shell`], optionally watching the agent folders for outside changes (the app does,
+/// headless tests do not).
+fn shell_with(svc: Arc<dyn AgeskService>, watch: bool) -> AnyElement {
     let ui = Ui::new(svc);
     install_menu(ui);
+    if watch {
+        ui.start_watch();
+    }
     ui.load_agents();
     ui.load_skills();
     ui.load_settings();

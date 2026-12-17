@@ -13,6 +13,7 @@ pub fn form_pane(ui: Ui) -> impl IntoElement {
         Some(Modal::NewSkill) => new_skill(ui).into_element(),
         Some(Modal::NewAgent) => super::wizard::new_agent(ui).into_element(),
         Some(Modal::Adopt(id)) => super::wizard::adopt(ui, id).into_element(),
+        Some(Modal::EditAgent(id)) => super::wizard::edit_agent(ui, id).into_element(),
         None => view().into_element(),
     };
     scroll().flex_1().bg(move || theme().background).child(body)

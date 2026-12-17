@@ -92,10 +92,17 @@ pub fn files_tab(ui: Ui) -> impl IntoElement {
             view()
                 .px_4()
                 .py_2()
-                .child(muted(format!(
-                    "{} entries. Secret files are listed by name only and never opened.",
-                    d.files.len()
-                )))
+                .child(muted(if d.files_truncated {
+                    format!(
+                        "Showing the first {} entries; the folder holds more (open it in Finder to see everything). Secret files are listed by name only and never opened.",
+                        d.files.len()
+                    )
+                } else {
+                    format!(
+                        "{} entries. Secret files are listed by name only and never opened.",
+                        d.files.len()
+                    )
+                }))
                 .into_element(),
         ];
         for f in d.files {

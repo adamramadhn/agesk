@@ -9,6 +9,7 @@
 
 mod local;
 mod templates;
+pub mod watch;
 
 pub use agesk_protocol as protocol;
 pub use local::{LocalService, ServiceConfig, default_settings, expand_home};
@@ -17,7 +18,7 @@ pub use templates::persona_templates;
 use agesk_protocol::*;
 use std::path::PathBuf;
 
-/// Everything the UI can ask of agesk. See `PROMPT.md` §3.
+/// Everything the UI can ask of agesk. See `docs/DECISIONS.md` ("Lapisan crate").
 pub trait AgeskService: Send + Sync {
     // --- agents -----------------------------------------------------------------
     fn list_agents(&self) -> Result<Vec<AgentSummary>, AgeskError>;
@@ -45,12 +46,28 @@ pub trait AgeskService: Send + Sync {
         id: &AgentId,
         file: &PersonaFileId,
     ) -> Result<Vec<FileVersion>, AgeskError>;
+    /// The text of one backup returned by [`Self::persona_versions`]. Any other path is
+    /// refused, so this cannot read outside the file's history.
+    fn read_persona_version(
+        &self,
+        id: &AgentId,
+        file: &PersonaFileId,
+        version: &std::path::Path,
+    ) -> Result<String, AgeskError>;
     fn create_agent(&self, req: CreateAgentRequest) -> Result<AgentId, AgeskError>;
     fn adopt_agent(&self, req: AdoptRequest) -> Result<AgentId, AgeskError>;
     fn set_channels(
         &self,
         id: &AgentId,
         channels: Vec<ChannelBinding>,
+        expected_rev: Rev,
+    ) -> Result<Rev, AgeskError>;
+    /// Changes the manifest's name, workdir and model if its revision is still
+    /// `expected_rev`. Comments and unknown keys are kept.
+    fn update_agent(
+        &self,
+        id: &AgentId,
+        edit: AgentEdit,
         expected_rev: Rev,
     ) -> Result<Rev, AgeskError>;
     /// A runtime config file of the agent, redacted.
@@ -79,4 +96,9 @@ pub trait AgeskService: Send + Sync {
     /// agesk's own data folder (settings, registry, history, trash).
     fn data_dir(&self) -> PathBuf;
     fn rescan(&self) -> Result<ScanReport, AgeskError>;
+    /// Local folders whose changes should trigger a rescan (see [`watch::FsWatch`]).
+    /// Empty when the service's files are not on this machine.
+    fn watch_paths(&self) -> Vec<PathBuf> {
+        Vec::new()
+    }
 }

@@ -268,7 +268,7 @@ fn skill_editor(ui: Ui) -> impl IntoElement {
                     .language(Some(SharedString::from("markdown")))
                     .read_only(!doc.editable)
                     .soft_wrap(true)
-                    .default_value(doc.text)
+                    .default_value(ui.skill_draft.get_untracked())
                     .on_change(move |t: &SharedString| ui.skill_draft.set(t.to_string()))
                     .flex_1()
                     .into_element(),

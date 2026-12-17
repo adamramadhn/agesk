@@ -5,7 +5,9 @@
 use agesk_protocol::*;
 use agesk_service::AgeskService;
 use nsh_core::prelude::*;
+use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::Duration;
 
 /// The service, as the context value the root provides (tests inject a `LocalService`
 /// on a temp folder through it).
@@ -55,6 +57,14 @@ pub struct Editing {
     pub editable: bool,
 }
 
+/// The persona history panel: the backups of the open file and the one being looked at.
+#[derive(Clone, Debug, PartialEq)]
+pub struct HistoryView {
+    pub versions: Vec<FileVersion>,
+    /// Index into `versions` and that backup's text.
+    pub selected: Option<(usize, String)>,
+}
+
 /// A save refused because the file changed on disk.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ConflictState {
@@ -86,6 +96,8 @@ pub struct Ui {
     pub draft: Signal<String>,
     pub loaded: Signal<u64>,
     pub conflict: Signal<Option<ConflictState>>,
+    /// Persona history panel, shown instead of the editor while `Some`.
+    pub history: Signal<Option<HistoryView>>,
     /// Config tab: the redacted file shown.
     pub config: Signal<Option<RedactedDoc>>,
     /// Bumped by Cmd+F to focus the search field.
@@ -97,6 +109,8 @@ pub struct Ui {
     pub skill_draft: Signal<String>,
     pub skill_loaded: Signal<u64>,
     pub settings: Signal<Option<Settings>>,
+    /// Bumped to start a new file watcher; a running watch loop stops when it changes.
+    watch_gen: Signal<u64>,
 }
 
 /// A form shown over the window.
@@ -104,6 +118,7 @@ pub struct Ui {
 pub enum Modal {
     NewAgent,
     Adopt(AgentId),
+    EditAgent(AgentId),
     NewSkill,
 }
 
@@ -144,6 +159,7 @@ impl Ui {
             draft: signal(String::new()),
             loaded: signal(0),
             conflict: signal(None),
+            history: signal(None),
             config: signal(None),
             focus_search: signal(0),
             modal: signal(None),
@@ -151,6 +167,7 @@ impl Ui {
             skill_draft: signal(String::new()),
             skill_loaded: signal(0),
             settings: signal(None),
+            watch_gen: signal(0),
         }
     }
 
@@ -249,6 +266,7 @@ impl Ui {
             self.editing.set(None);
             self.config.set(None);
             self.conflict.set(None);
+            self.history.set(None);
         }
         self.agent.set(Some(id.clone()));
         self.load_detail(id);
@@ -295,9 +313,60 @@ impl Ui {
                     editable,
                 }));
                 self.conflict.set(None);
+                self.history.set(None);
                 self.loaded.update(|n| *n += 1);
             },
         );
+    }
+
+    /// Opens the history panel for the persona file in the editor.
+    pub fn open_history(self) {
+        let Some(e) = self.editing.get_untracked() else {
+            return;
+        };
+        let (agent, file) = (e.agent, e.doc.file);
+        self.call(
+            move |s| s.persona_versions(&agent, &file),
+            move |versions| {
+                self.history.set(Some(HistoryView {
+                    versions,
+                    selected: None,
+                }))
+            },
+        );
+    }
+
+    /// Loads one backup of the open persona file into the history panel.
+    pub fn pick_version(self, index: usize) {
+        let Some(e) = self.editing.get_untracked() else {
+            return;
+        };
+        let Some(v) = self
+            .history
+            .with_untracked(|h| h.as_ref().and_then(|h| h.versions.get(index).cloned()))
+        else {
+            return;
+        };
+        let (agent, file) = (e.agent, e.doc.file);
+        self.call(
+            move |s| s.read_persona_version(&agent, &file, &v.path),
+            move |text| {
+                self.history.update(|h| {
+                    if let Some(h) = h {
+                        h.selected = Some((index, text));
+                    }
+                })
+            },
+        );
+    }
+
+    /// Puts a backup's text in the editor as an unsaved draft (saved with Cmd+S like any
+    /// edit, which also backs up the text it replaces).
+    pub fn load_version_into_editor(self, text: String) {
+        self.draft.set(text);
+        self.history.set(None);
+        self.loaded.update(|n| *n += 1);
+        self.tell("Loaded an earlier version into the editor. Save (⌘S) to keep it, or Revert.");
     }
 
     /// Whether the draft differs from the file as loaded.
@@ -361,5 +430,162 @@ impl Ui {
     pub fn skills_changed(self) {
         self.load_skills();
         self.load_agents();
+    }
+
+    // --- outside changes ---------------------------------------------------------
+
+    /// Watches the service's folders and rescans when something changes outside agesk.
+    /// Calling it again (after the settings changed the roots) replaces the running watch.
+    pub fn start_watch(self) {
+        self.watch_gen.update(|n| *n += 1);
+        let generation = self.watch_gen.get_untracked();
+        let svc = self.svc.get();
+        let current = move || self.watch_gen.get_untracked() == generation;
+        self.owner.get().run(move || {
+            spawn(async move {
+                let started = blocking(move || {
+                    let paths = svc.watch_paths();
+                    if paths.is_empty() {
+                        return Ok(None);
+                    }
+                    agesk_service::watch::FsWatch::start(&paths).map(Some)
+                })
+                .await;
+                let mut w = match started {
+                    Ok(Ok(Some(w))) => w,
+                    Ok(Ok(None)) => return,
+                    Ok(Err(e)) => {
+                        self.fail(&e);
+                        return;
+                    }
+                    Err(_) => return,
+                };
+                loop {
+                    if !current() {
+                        return;
+                    }
+                    let next = blocking(move || {
+                        let batch = w.next_batch(
+                            Duration::from_secs(2),
+                            Duration::from_millis(400),
+                            Duration::from_secs(2),
+                        );
+                        (w, batch)
+                    })
+                    .await;
+                    let Ok((back, batch)) = next else { return };
+                    w = back;
+                    match batch {
+                        None => return,
+                        Some(changed) if !changed.is_empty() && current() => {
+                            self.outside_change(changed)
+                        }
+                        Some(_) => {}
+                    }
+                }
+            });
+        });
+    }
+
+    /// Something changed on disk outside agesk: rescan quietly, then bring the open
+    /// persona, skill and config file up to date.
+    fn outside_change(self, _changed: Vec<PathBuf>) {
+        self.call(
+            |s| s.rescan(),
+            move |_| {
+                self.load_agents();
+                self.load_skills();
+                self.recheck_persona();
+                self.recheck_skill();
+                if let (Some(agent), Some(doc)) =
+                    (self.agent.get_untracked(), self.config.get_untracked())
+                {
+                    self.open_config(agent, doc.file);
+                }
+            },
+        );
+    }
+
+    /// Reloads the open persona file if it changed on disk; keeps unsaved edits.
+    fn recheck_persona(self) {
+        let Some(e) = self.editing.get_untracked() else {
+            return;
+        };
+        let (agent, file) = (e.agent.clone(), e.doc.file.clone());
+        self.call_with(
+            move |s| s.read_persona(&agent, &file),
+            move |r| {
+                let Ok(doc) = r else { return };
+                let still_open = self.editing.with_untracked(|cur| {
+                    cur.as_ref()
+                        .is_some_and(|c| c.agent == e.agent && c.doc.file == e.doc.file)
+                });
+                if !still_open || self.editing.with_untracked(|c| {
+                    c.as_ref().is_some_and(|c| c.doc.rev == doc.rev)
+                }) {
+                    return;
+                }
+                if !self.dirty() || self.draft.get_untracked() == doc.text {
+                    let reload = self.draft.get_untracked() != doc.text;
+                    self.editing.update(|c| {
+                        if let Some(c) = c {
+                            c.doc = doc.clone();
+                        }
+                    });
+                    if reload {
+                        self.draft.set(doc.text.clone());
+                        self.history.set(None);
+                        self.loaded.update(|n| *n += 1);
+                        self.tell(format!("Reloaded {}: it changed on disk", doc.path.display()));
+                    }
+                } else {
+                    self.tell(format!(
+                        "{} changed on disk. Your unsaved edits are kept; saving will ask what to do.",
+                        doc.path.display()
+                    ));
+                }
+            },
+        );
+    }
+
+    /// Reloads the open `SKILL.md` if it changed on disk; keeps unsaved edits.
+    fn recheck_skill(self) {
+        let Some(id) = self.skill.get_untracked() else {
+            return;
+        };
+        let Some(old) = self.skill_doc.get_untracked() else {
+            return;
+        };
+        self.call_with(
+            move |s| s.read_skill(&id),
+            move |r| {
+                let Ok(doc) = r else { return };
+                if doc.rev == old.rev
+                    || self
+                        .skill_doc
+                        .with_untracked(|d| d.as_ref().map(|d| d.id.clone()))
+                        != Some(doc.id.clone())
+                {
+                    return;
+                }
+                if !self.skill_dirty() || self.skill_draft.get_untracked() == doc.text {
+                    let reload = self.skill_draft.get_untracked() != doc.text;
+                    self.skill_doc.set(Some(doc.clone()));
+                    if reload {
+                        self.skill_draft.set(doc.text.clone());
+                        self.skill_loaded.update(|n| *n += 1);
+                        self.tell(format!(
+                            "Reloaded {}: it changed on disk",
+                            doc.path.display()
+                        ));
+                    }
+                } else {
+                    self.tell(format!(
+                        "{} changed on disk. Your unsaved edits are kept.",
+                        doc.path.display()
+                    ));
+                }
+            },
+        );
     }
 }

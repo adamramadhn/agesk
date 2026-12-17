@@ -174,6 +174,13 @@ fn header(ui: Ui, s: &AgentSummary) -> impl IntoElement {
         actions = actions.child(primary_btn("Adopt…", move || {
             ui.modal.set(Some(Modal::Adopt(id.clone())))
         }));
+    } else if s.writable || s.storage == ManifestStorage::Registry {
+        actions = actions.child(btn("Edit…", move || {
+            ui.guard({
+                let id = id.clone();
+                move || ui.modal.set(Some(Modal::EditAgent(id)))
+            })
+        }));
     }
     let issues: Vec<Issue> = s.issues.clone();
     view()

@@ -13,7 +13,8 @@ use std::str::FromStr;
 pub enum SecretRef {
     /// An environment variable of the process that resolves it (the gateway).
     Env(String),
-    /// An item of the macOS keychain (reserved; not resolved in the MVP).
+    /// A generic-password item of the macOS keychain, by service name. agesk only checks
+    /// that the item exists; it never reads the password.
     Keychain(String),
 }
 

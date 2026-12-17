@@ -1,8 +1,11 @@
 //! [`LocalService`]: `AgeskService` on the local disk, built on `agesk-core`.
 //!
-//! The scan result lives in memory (`Mutex<State>`) and is rebuilt by `rescan` and after
-//! every write that changes what a scan sees (manifests, skills, settings). Persona text is
-//! always read from disk, so a persona save needs no rescan.
+//! The scan result lives in memory as an immutable snapshot (`Arc<State>`). Readers take
+//! the current snapshot and release the lock at once, so a slow rescan or write never
+//! blocks them. Writers are serialized by a separate mutex; after a write that changes
+//! what a scan sees (manifests, skills, settings) a new snapshot is built outside the
+//! lock and swapped in. Persona text is always read from disk, so a persona save needs
+//! no rescan.
 
 use crate::AgeskService;
 use crate::templates;
@@ -13,12 +16,12 @@ use agesk_core::roots::{Root, Roots};
 use agesk_core::scan::{Discovered, ScanConfig, scan, slugify};
 use agesk_core::secret_policy::{is_secret_path, sensitivity, viewable_format};
 use agesk_core::skill::{self, SkillDir};
-use agesk_core::{envfile, lockfile, redact, validate};
+use agesk_core::{envfile, keychain, lockfile, redact, validate};
 use agesk_protocol::*;
 use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard, RwLock};
 use std::time::Instant;
 
 /// File name of agesk's settings in its data folder.
@@ -513,10 +516,11 @@ impl State {
         }
     }
 
-    fn files(&self, d: &Discovered) -> Vec<FileEntry> {
+    /// The agent's files, and whether the listing stopped at [`MAX_FILES`].
+    fn files(&self, d: &Discovered) -> (Vec<FileEntry>, bool) {
         let mut out = Vec::new();
-        list_files(&d.path, Path::new(""), 0, &mut out);
-        out
+        let truncated = list_files(&d.path, Path::new(""), 0, &mut out);
+        (out, truncated)
     }
 
     fn detail(&self, d: &Discovered) -> AgentDetail {
@@ -536,10 +540,14 @@ impl State {
         let secrets = refs
             .into_iter()
             .map(|r| SecretCheck {
-                status: envfile::status(&r, self.env_names.as_ref()),
+                status: match &r {
+                    SecretRef::Keychain(name) => keychain::status(name),
+                    SecretRef::Env(_) => envfile::status(&r, self.env_names.as_ref()),
+                },
                 reference: r,
             })
             .collect();
+        let (files, files_truncated) = self.files(d);
         AgentDetail {
             summary: d.summary(),
             workdir: d
@@ -560,7 +568,8 @@ impl State {
                 })
                 .collect(),
             config_files: self.config_refs(d),
-            files: self.files(d),
+            files,
+            files_truncated,
             channels,
             secrets,
             manifest_rev: d.manifest.as_ref().and(d.manifest_rev.clone()),
@@ -586,6 +595,26 @@ impl State {
             .into_iter()
             .filter(|i| i.severity == Severity::Error)
             .collect()
+    }
+
+    /// The backups of an editable persona file, newest first.
+    fn version_paths(
+        &self,
+        id: &AgentId,
+        file: &PersonaFileId,
+    ) -> Result<Vec<PathBuf>, AgeskError> {
+        let d = self.agent(id)?;
+        let files = self.persona_refs(d);
+        let r = find_ref(&files, file).ok_or_else(|| not_found("persona", file))?;
+        if is_secret_path(&r.path) {
+            return Err(AgeskError::Secret {
+                path: r.path.clone(),
+            });
+        }
+        let Ok(target) = r.path.canonicalize() else {
+            return Ok(vec![]);
+        };
+        self.writer.history.versions(&target)
     }
 
     fn id_taken(&self, id: &AgentId, except: Option<&Path>) -> bool {
@@ -627,15 +656,17 @@ const NO_DESCEND: &[&str] = &[
 const MAX_FILES: usize = 400;
 const MAX_DEPTH: usize = 3;
 
-fn list_files(base: &Path, rel: &Path, depth: usize, out: &mut Vec<FileEntry>) {
+/// Lists `base/rel` into `out`, depth first. Returns `true` when it stopped at
+/// [`MAX_FILES`] with entries left unlisted.
+fn list_files(base: &Path, rel: &Path, depth: usize, out: &mut Vec<FileEntry>) -> bool {
     let Ok(rd) = fs::read_dir(base.join(rel)) else {
-        return;
+        return false;
     };
     let mut items: Vec<_> = rd.filter_map(|e| e.ok()).collect();
     items.sort_by_key(|e| e.file_name());
     for e in items {
         if out.len() >= MAX_FILES {
-            return;
+            return true;
         }
         let name = e.file_name().to_string_lossy().into_owned();
         if name == ".DS_Store" || name.contains(".agesk-tmp-") {
@@ -668,10 +699,11 @@ fn list_files(base: &Path, rel: &Path, depth: usize, out: &mut Vec<FileEntry>) {
                 Sensitivity::Normal
             },
         });
-        if descend {
-            list_files(base, &r, depth + 1, out);
+        if descend && list_files(base, &r, depth + 1, out) {
+            return true;
         }
     }
+    false
 }
 
 fn load_settings(cfg: &ServiceConfig, issues: &mut Vec<Issue>) -> Settings {
@@ -705,7 +737,10 @@ fn load_settings(cfg: &ServiceConfig, issues: &mut Vec<Issue>) -> Settings {
 /// `AgeskService` on the local disk.
 pub struct LocalService {
     cfg: ServiceConfig,
-    state: Mutex<State>,
+    /// The current snapshot. Held only long enough to clone or replace the `Arc`.
+    state: RwLock<Arc<State>>,
+    /// Serializes writes (and rescans) so two of them never build on the same snapshot.
+    write: Mutex<()>,
 }
 
 impl LocalService {
@@ -717,24 +752,38 @@ impl LocalService {
         let state = State::build(&cfg, settings, issues)?;
         Ok(Self {
             cfg,
-            state: Mutex::new(state),
+            state: RwLock::new(Arc::new(state)),
+            write: Mutex::new(()),
         })
     }
 
-    fn lock(&self) -> MutexGuard<'_, State> {
-        self.state.lock().unwrap_or_else(|e| e.into_inner())
+    /// The current snapshot, for reading.
+    fn snapshot(&self) -> Arc<State> {
+        self.state.read().unwrap_or_else(|e| e.into_inner()).clone()
     }
 
-    /// Rebuilds the state in place (after a write).
-    fn refresh(&self, st: &mut State) -> Result<(), AgeskError> {
+    /// Starts a write: the writer lock, and the snapshot to write from.
+    fn begin(&self) -> (MutexGuard<'_, ()>, Arc<State>) {
+        let guard = self.write.lock().unwrap_or_else(|e| e.into_inner());
+        (guard, self.snapshot())
+    }
+
+    fn install(&self, state: State) -> Arc<State> {
+        let state = Arc::new(state);
+        *self.state.write().unwrap_or_else(|e| e.into_inner()) = state.clone();
+        state
+    }
+
+    /// Rebuilds the state from disk (after a write) and makes it current. Call with the
+    /// writer lock held.
+    fn refresh(&self, st: &State) -> Result<Arc<State>, AgeskError> {
         let settings = st.settings.clone();
         let mut issues = Vec::new();
         if self.cfg.settings.is_none() {
             // Keep a settings parse error visible across rescans.
             let _ = load_settings(&self.cfg, &mut issues);
         }
-        *st = State::build(&self.cfg, settings, issues)?;
-        Ok(())
+        Ok(self.install(State::build(&self.cfg, settings, issues)?))
     }
 }
 
@@ -744,17 +793,17 @@ fn find_ref<'a>(refs: &'a [PersonaFileRef], file: &PersonaFileId) -> Option<&'a 
 
 impl AgeskService for LocalService {
     fn list_agents(&self) -> Result<Vec<AgentSummary>, AgeskError> {
-        Ok(self.lock().agents.iter().map(|a| a.summary()).collect())
+        Ok(self.snapshot().agents.iter().map(|a| a.summary()).collect())
     }
 
     fn get_agent(&self, id: &AgentId) -> Result<AgentDetail, AgeskError> {
-        let st = self.lock();
+        let st = self.snapshot();
         let d = st.agent(id)?;
         Ok(st.detail(d))
     }
 
     fn read_persona(&self, id: &AgentId, file: &PersonaFileId) -> Result<PersonaDoc, AgeskError> {
-        let st = self.lock();
+        let st = self.snapshot();
         let d = st.agent(id)?;
         let files = st.persona_refs(d);
         let layers = st.persona_layers(d);
@@ -782,7 +831,7 @@ impl AgeskService for LocalService {
         text: &str,
         expected_rev: Rev,
     ) -> Result<Rev, AgeskError> {
-        let st = self.lock();
+        let (_w, st) = self.begin();
         let d = st.agent(id)?;
         let files = st.persona_refs(d);
         let r = match find_ref(&files, file) {
@@ -807,7 +856,7 @@ impl AgeskService for LocalService {
         file: &PersonaFileId,
         text: &str,
     ) -> Result<PathBuf, AgeskError> {
-        let st = self.lock();
+        let (_w, st) = self.begin();
         let d = st.agent(id)?;
         let files = st.persona_refs(d);
         let r = find_ref(&files, file).ok_or_else(|| not_found("persona", file))?;
@@ -847,17 +896,9 @@ impl AgeskService for LocalService {
         id: &AgentId,
         file: &PersonaFileId,
     ) -> Result<Vec<FileVersion>, AgeskError> {
-        let st = self.lock();
-        let d = st.agent(id)?;
-        let files = st.persona_refs(d);
-        let r = find_ref(&files, file).ok_or_else(|| not_found("persona", file))?;
-        let Ok(target) = r.path.canonicalize() else {
-            return Ok(vec![]);
-        };
+        let st = self.snapshot();
         Ok(st
-            .writer
-            .history
-            .versions(&target)?
+            .version_paths(id, file)?
             .into_iter()
             .map(|path| {
                 let saved_at_ms = path
@@ -871,8 +912,23 @@ impl AgeskService for LocalService {
             .collect())
     }
 
+    fn read_persona_version(
+        &self,
+        id: &AgentId,
+        file: &PersonaFileId,
+        version: &Path,
+    ) -> Result<String, AgeskError> {
+        let st = self.snapshot();
+        if !st.version_paths(id, file)?.iter().any(|v| v == version) {
+            return Err(not_found("persona version", version.display()));
+        }
+        read_text(version)?
+            .map(|(text, _)| text)
+            .ok_or_else(|| not_found("persona version", version.display()))
+    }
+
     fn create_agent(&self, req: CreateAgentRequest) -> Result<AgentId, AgeskError> {
-        let mut st = self.lock();
+        let (_w, st) = self.begin();
         let name = req.name.trim().to_owned();
         if name.is_empty() {
             return Err(invalid("agent_name", "the agent needs a name".into(), None));
@@ -971,12 +1027,12 @@ impl AgeskService for LocalService {
                 st.writer.symlink_relative(&sd.join(name), &src)?;
             }
         }
-        self.refresh(&mut st)?;
+        self.refresh(&st)?;
         Ok(id)
     }
 
     fn adopt_agent(&self, req: AdoptRequest) -> Result<AgentId, AgeskError> {
-        let mut st = self.lock();
+        let (_w, st) = self.begin();
         if req.storage == ManifestStorage::Ephemeral {
             return Err(invalid(
                 "adopt_storage",
@@ -1074,7 +1130,7 @@ impl AgeskService for LocalService {
         for (src, dest) in copies {
             st.writer.copy_dir(&src, &dest)?;
         }
-        self.refresh(&mut st)?;
+        self.refresh(&st)?;
         Ok(req.id)
     }
 
@@ -1084,7 +1140,7 @@ impl AgeskService for LocalService {
         channels: Vec<ChannelBinding>,
         expected_rev: Rev,
     ) -> Result<Rev, AgeskError> {
-        let mut st = self.lock();
+        let (_w, st) = self.begin();
         let d = st.agent(id)?;
         let (Some(m), Some(file)) = (&d.manifest, &d.manifest_path) else {
             return Err(invalid(
@@ -1114,12 +1170,73 @@ impl AgeskService for LocalService {
             .map_err(|i| AgeskError::Invalid { issues: vec![i] })?;
         let file = file.clone();
         let rev = st.writer.write_text(&file, &new_text, &expected_rev)?;
-        self.refresh(&mut st)?;
+        self.refresh(&st)?;
+        Ok(rev)
+    }
+
+    fn update_agent(
+        &self,
+        id: &AgentId,
+        edit: AgentEdit,
+        expected_rev: Rev,
+    ) -> Result<Rev, AgeskError> {
+        let (_w, st) = self.begin();
+        let d = st.agent(id)?;
+        let (Some(m), Some(file)) = (&d.manifest, &d.manifest_path) else {
+            return Err(invalid(
+                "agent_not_adopted",
+                format!("{} has no manifest yet; adopt it first", d.path.display()),
+                Some(&d.path),
+            ));
+        };
+        if d.storage == ManifestStorage::Inline && !d.writable {
+            return Err(read_only(file, "the agent's root is not writable"));
+        }
+        let name = edit.name.trim();
+        if name.is_empty() {
+            return Err(invalid("agent_name", "the agent needs a name".into(), None));
+        }
+        let workdir = if edit.workdir.as_os_str().is_empty() {
+            PathBuf::from(".")
+        } else {
+            edit.workdir.clone()
+        };
+        if workdir.is_absolute()
+            || workdir
+                .components()
+                .any(|c| matches!(c, std::path::Component::ParentDir))
+        {
+            return Err(invalid(
+                "agent_workdir",
+                "the workdir is a folder inside the agent's folder, such as `.` or `app`".into(),
+                Some(&workdir),
+            ));
+        }
+        let model = edit
+            .model
+            .filter(|m| m.provider.is_some() || m.id.is_some() || m.thinking.is_some());
+        let (text, current) =
+            read_text(file)?.ok_or_else(|| not_found("manifest", file.display()))?;
+        if current != expected_rev {
+            return Err(AgeskError::Conflict {
+                path: file.clone(),
+                current_rev: current,
+            });
+        }
+        let mut new = m.clone();
+        new.name = name.to_owned();
+        new.workdir = workdir;
+        new.model = model;
+        let new_text = manifest::update(&text, &new, file)
+            .map_err(|i| AgeskError::Invalid { issues: vec![i] })?;
+        let file = file.clone();
+        let rev = st.writer.write_text(&file, &new_text, &expected_rev)?;
+        self.refresh(&st)?;
         Ok(rev)
     }
 
     fn read_config(&self, id: &AgentId, file: &ConfigFileId) -> Result<RedactedDoc, AgeskError> {
-        let st = self.lock();
+        let st = self.snapshot();
         let d = st.agent(id)?;
         let refs = st.config_refs(d);
         let r = refs
@@ -1150,7 +1267,7 @@ impl AgeskService for LocalService {
     }
 
     fn list_skills(&self) -> Result<Vec<SkillSummary>, AgeskError> {
-        let st = self.lock();
+        let st = self.snapshot();
         Ok(st
             .skills()
             .into_iter()
@@ -1173,11 +1290,11 @@ impl AgeskService for LocalService {
     }
 
     fn validate_skill(&self, id: &SkillId) -> Result<Vec<SkillIssue>, AgeskError> {
-        Ok(self.lock().skill(id)?.dir.issues)
+        Ok(self.snapshot().skill(id)?.dir.issues)
     }
 
     fn read_skill(&self, id: &SkillId) -> Result<SkillDoc, AgeskError> {
-        let st = self.lock();
+        let st = self.snapshot();
         let r = st.skill(id)?;
         let path = r.dir.path.join("SKILL.md");
         let (text, rev) = read_text(&path)?.unwrap_or_else(|| (String::new(), Rev::absent()));
@@ -1193,19 +1310,19 @@ impl AgeskService for LocalService {
     }
 
     fn save_skill(&self, id: &SkillId, text: &str, expected_rev: Rev) -> Result<Rev, AgeskError> {
-        let mut st = self.lock();
+        let (_w, st) = self.begin();
         let r = st.skill(id)?;
         let path = r.dir.path.join("SKILL.md");
         if let Err(reason) = st.skill_editable(&r) {
             return Err(read_only(&path, &reason));
         }
         let rev = st.writer.write_text(&path, text, &expected_rev)?;
-        self.refresh(&mut st)?;
+        self.refresh(&st)?;
         Ok(rev)
     }
 
     fn create_skill(&self, req: CreateSkillRequest) -> Result<SkillId, AgeskError> {
-        let mut st = self.lock();
+        let (_w, st) = self.begin();
         let lib =
             match &req.library {
                 Some(p) => {
@@ -1264,7 +1381,7 @@ impl AgeskService for LocalService {
             &skill::template(req.name.as_str(), req.description.trim()),
             &Rev::absent(),
         )?;
-        self.refresh(&mut st)?;
+        let st = self.refresh(&st)?;
         // The id of the new skill (normally its name).
         let id = st
             .skills()
@@ -1276,7 +1393,7 @@ impl AgeskService for LocalService {
     }
 
     fn delete_skill(&self, id: &SkillId) -> Result<PathBuf, AgeskError> {
-        let mut st = self.lock();
+        let (_w, st) = self.begin();
         let r = st.skill(id)?;
         if r.library.is_none() {
             return Err(AgeskError::Unsupported {
@@ -1288,7 +1405,7 @@ impl AgeskService for LocalService {
             return Err(read_only(&r.dir.path, &reason));
         }
         let to = st.writer.trash(&r.dir.path)?;
-        self.refresh(&mut st)?;
+        self.refresh(&st)?;
         Ok(to)
     }
 
@@ -1298,7 +1415,7 @@ impl AgeskService for LocalService {
         skill: &SkillId,
         mode: AttachMode,
     ) -> Result<(), AgeskError> {
-        let mut st = self.lock();
+        let (_w, st) = self.begin();
         let d = st.agent(agent)?;
         if !d.writable {
             return Err(read_only(&d.path, "the agent's root is not writable"));
@@ -1347,11 +1464,11 @@ impl AgeskService for LocalService {
             AttachMode::Symlink => st.writer.symlink_relative(&entry, &r.dir.canonical)?,
             AttachMode::Copy => st.writer.copy_dir(&r.dir.canonical, &entry)?,
         };
-        self.refresh(&mut st)
+        self.refresh(&st).map(|_| ())
     }
 
     fn detach_skill(&self, agent: &AgentId, skill: &SkillId) -> Result<(), AgeskError> {
-        let mut st = self.lock();
+        let (_w, st) = self.begin();
         let d = st.agent(agent)?;
         if !d.writable {
             return Err(read_only(&d.path, "the agent's root is not writable"));
@@ -1379,11 +1496,11 @@ impl AgeskService for LocalService {
                 ));
             }
         }
-        self.refresh(&mut st)
+        self.refresh(&st).map(|_| ())
     }
 
     fn settings(&self) -> Result<Settings, AgeskError> {
-        Ok(self.lock().settings.clone())
+        Ok(self.snapshot().settings.clone())
     }
 
     fn save_settings(&self, settings: Settings) -> Result<(), AgeskError> {
@@ -1394,7 +1511,7 @@ impl AgeskService for LocalService {
                 None,
             ));
         }
-        let mut st = self.lock();
+        let (_w, st) = self.begin();
         let text = toml::to_string_pretty(&settings).map_err(|e| AgeskError::Internal {
             message: format!("cannot write settings: {e}"),
         })?;
@@ -1405,18 +1522,32 @@ impl AgeskService for LocalService {
         // Build first: settings that cannot be applied are not saved.
         let new_state = State::build(&self.cfg, settings, Vec::new())?;
         st.writer.write_text(&path, &text, &current)?;
-        *st = new_state;
+        self.install(new_state);
         Ok(())
     }
 
     fn data_dir(&self) -> PathBuf {
-        self.lock().writer.roots.data_dir().to_path_buf()
+        self.snapshot().writer.roots.data_dir().to_path_buf()
+    }
+
+    fn watch_paths(&self) -> Vec<PathBuf> {
+        let st = self.snapshot();
+        let mut out: Vec<PathBuf> = st
+            .writer
+            .roots
+            .roots()
+            .iter()
+            .map(|r| r.path.clone())
+            .collect();
+        // Registry manifests of adopted global agents.
+        out.push(st.writer.roots.data_dir().join("agents"));
+        out
     }
 
     fn rescan(&self) -> Result<ScanReport, AgeskError> {
         let start = Instant::now();
-        let mut st = self.lock();
-        self.refresh(&mut st)?;
+        let (_w, st) = self.begin();
+        let st = self.refresh(&st)?;
         let skills = st.skills().len();
         let mut issues = st.issues.clone();
         issues.extend(st.agents.iter().flat_map(|a| {

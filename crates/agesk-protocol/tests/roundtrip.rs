@@ -559,6 +559,7 @@ fn agent_summary_and_detail_round_trip() {
     rt(&s);
 
     let detail = AgentDetail {
+        files_truncated: false,
         summary: s,
         workdir: PathBuf::from("."),
         model: Some(ModelSpec {

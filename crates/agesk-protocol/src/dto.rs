@@ -277,6 +277,9 @@ pub struct AgentDetail {
     pub config_files: Vec<ConfigFileRef>,
     #[serde(default)]
     pub files: Vec<FileEntry>,
+    /// `files` stopped at the listing limit: the folder holds more entries than shown.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub files_truncated: bool,
     #[serde(default)]
     pub channels: Vec<ChannelBinding>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -302,6 +305,17 @@ pub struct CreateAgentRequest {
     pub skills: Vec<SkillId>,
     #[serde(default)]
     pub channels: Vec<ChannelBinding>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<ModelSpec>,
+}
+
+/// The manifest fields the agent's settings form edits. Channels have their own call
+/// (`set_channels`); id, runtime and storage do not change after adoption.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct AgentEdit {
+    pub name: String,
+    /// The runtime's cwd, relative to the agent's folder (`.` for the folder itself).
+    pub workdir: PathBuf,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model: Option<ModelSpec>,
 }

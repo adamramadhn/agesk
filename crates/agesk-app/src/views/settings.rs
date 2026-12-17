@@ -272,6 +272,7 @@ pub fn settings_view(ui: Ui) -> impl IntoElement {
                             move |svc| svc.save_settings(s),
                             move |_| {
                                 ui.tell("Settings saved; folders rescanned");
+                                ui.start_watch();
                                 ui.load_settings();
                                 ui.load_agents();
                                 ui.load_skills();

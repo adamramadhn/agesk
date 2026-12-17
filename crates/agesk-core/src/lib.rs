@@ -9,6 +9,7 @@ pub mod adapter;
 pub mod envfile;
 pub mod fsops;
 pub mod hash;
+pub mod keychain;
 pub mod lockfile;
 pub mod manifest;
 pub mod redact;
