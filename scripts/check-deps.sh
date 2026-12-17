@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Fails when a non-UI crate depends (normal dependencies, transitively) on nsh or tokio.
-# Rule from PROMPT.md §3: agesk-protocol, agesk-core and agesk-service stay platform-free.
+# Rule (docs/DECISIONS.md, "Lapisan crate"): agesk-protocol, agesk-core and agesk-service
+# stay platform-free.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 

@@ -1,6 +1,23 @@
 # Roadmap setelah MVP
 
-Urutan kasar. Tidak ada yang dikerjakan di MVP; semua tipe yang dibutuhkan lintas proses sudah ada di `agesk-protocol` (lihat [`PROTOCOL.md`](PROTOCOL.md)).
+Urutan kasar. Semua tipe yang dibutuhkan lintas proses sudah ada di `agesk-protocol` (lihat [`PROTOCOL.md`](PROTOCOL.md)). Keputusan yang sudah diambil ada di [`DECISIONS.md`](DECISIONS.md).
+
+## Sudah dikerjakan setelah MVP
+
+- File watcher (FSEvents): perubahan dari luar memicu rescan senyap; persona/`SKILL.md` yang terbuka di-reload bila tidak ada draft.
+- Riwayat persona di UI: daftar backup, diff terhadap editor, Load into Editor.
+- Status `keychain:` dari keberadaan item di Keychain Mac ini.
+- Edit `name`/`model`/`workdir` manifest dari UI (tombol **Edit…** di header agent).
+- Snapshot state service (pembaca tidak diblokir rescan/tulis).
+- Tab Files memberi tahu bila daftar terpotong (batas 400 entri).
+- Ukuran window awal dari `nsh.json` `"window"` (1240×800, minimal 900×560) dan posisi terakhir dipulihkan.
+- CI macOS untuk `agesk-app` (clippy + test headless) di `main`.
+
+## Masih terbuka
+
+- **Distribusi**: app ditandatangani ad hoc (`--sign -`), jadi hanya jalan di Mac yang membangunnya. Untuk dibagikan: sertifikat Developer ID, notarization (`notarytool`), dan mekanisme update.
+- Memasang `agesk.app` ke `/Applications` dan memilih root asli yang boleh writable (menunggu keputusan pengguna; disarankan mulai dari satu folder proyek).
+- Riwayat untuk `SKILL.md` dan manifest di UI (backup-nya sudah disimpan; UI baru untuk persona).
 
 ## 1. `agesk-gateway` (Rust, di VPS dan/atau Mac)
 
@@ -25,10 +42,7 @@ Implementasi kedua `AgeskService` yang memanggil endpoint admin gateway dengan H
 
 ## 4. Lain-lain
 
-- File watcher: agent sering menulis ke persona-nya sendiri. Sementara ini: cek `rev` saat simpan + `⌘R`.
 - Sinkronisasi Mac ↔ VPS (git/rsync lewat Tailscale).
-- Diff dan restore riwayat persona dari UI (backup sudah disimpan di `<data_dir>/history`; service sudah punya `persona_versions`).
 - Command palette (`⌘K`).
 - Tab subagent Claude Code (`.claude/agents/`) dan prompt template Pi (`prompts/`) yang bisa diedit (MVP: lihat lewat Files).
-- Status `keychain:` (MVP: "tidak bisa dicek di mesin ini").
-- Edit `name`/`model`/`workdir` manifest dari UI (MVP: lewat file atau wizard).
+- `RemoteService` dan watcher: `watch_paths()` mengembalikan kosong untuk service jarak jauh; perubahan di gateway perlu dikirim lewat event dari gateway.

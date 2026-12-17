@@ -99,7 +99,7 @@ Konsekuensinya: tokio memang ada di dependency tree `agesk-app` (lewat nsh). Pen
 
 - `nsh_core::data_dir() -> Option<PathBuf>` dan `cache_dir()` (juga `prelude::data_dir()`). Hanya tersedia **di engine thread**. Baca di engine thread, lalu kirim `PathBuf`-nya ke worker.
 - Bernilai `None` di headless test, kecuali `EngineConfig::data_dir` diisi (field `pub data_dir: Option<PathBuf>` di `nsh-engine`).
-- Di macOS, basisnya `~/Library/Application Support/…` (`nsh_engine::storage::support_dir`). Path final per app id dicatat setelah app dijalankan (lihat PENDING).
+- Di macOS, basisnya `~/Library/Application Support/…` (`nsh_engine::storage::support_dir`). Path final untuk agesk: `~/Library/Application Support/dev.agesk.app/` (lihat bagian Paket macOS).
 
 ## Dialog file dan Finder (`nsh_core::element::ambient`)
 
@@ -119,7 +119,7 @@ Contoh Rust paling andal ada di **test `nsh-base` 0.10.0** (`~/.cargo/registry/s
 
 | Kebutuhan | API persis | Catatan |
 |---|---|---|
-| Window | `nsh_core::element::desktop::window().id("main").title("agesk").default_size(size(px(w), px(h))).content(f)` | Ukuran awal di sini, bukan `main.rs`. |
+| Window | `nsh_core::element::desktop::window().id("main").title("agesk").default_size(size(px(w), px(h))).restore_bounds(true).content(f)` | Runner membuka window **sebelum** komponen jalan, memakai `nsh.json` `"window"` (`defaultSize`, `minSize`, `restoreBounds`, …). Isi keduanya sama. |
 | Bagian yang berubah | `dynamic(move \|\| ...)` (dibuat ulang saat signal yang dibaca berubah), `when(cond, then).otherwise(..)`, `each(items, key, row)` | `dynamic` mengembalikan `AnyElement`; isi boleh `Vec<AnyElement>`. |
 | Tiga panel | `nsh_base::h_resizable().handle_class("w-px bg-border").child(resizable_panel().size(px(190.0)).size_range(px(150.0)..px(300.0)).child(..))` | Panel tanpa `size` mengisi sisa. |
 | Scroll | `scroll().flex_1().child(..)` | Daftar agent memakai `scroll` + `dynamic` (beberapa puluh baris, dikelompokkan per runtime). `list(count, row)` virtual tersedia kalau nanti ribuan. |
@@ -169,4 +169,4 @@ app.type_text("id:persona-editor", "...")?;
 - `MenuRole` tidak di-re-export di `nsh_core::element::desktop`; impor dari `nsh_core::desktop`.
 - `Headless::press` hanya menekan elemen yang terlihat di viewport, dan press pada elemen di region yang sedang dibuat ulang hilang; test perlu `wait_for` dulu.
 - `Headless::pending_dialog` ada, tetapi `Screen::pending_dialog` privat; tunggu dialog dengan loop `idle`.
-- Ukuran window dari `default_size` tidak terpakai saat app terpaket pertama kali dibuka (1116×750).
+- Ukuran window dari `default_size` komponen tidak dipakai runner untuk membuka window utama (1116×750 = ukuran bawaan runner). Runner membaca `nsh.json` `"window"` (`MainWindowOptions::from_json`, `nsh-platform-macos` `app.rs`). agesk mengisi `"window"` di `nsh.json`.

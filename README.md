@@ -8,13 +8,14 @@ MVP ini hanya mengelola file dan konfigurasi: belum menjalankan agent dan belum 
 
 - **Agents**: hasil scan root, dikelompokkan per runtime, dengan pencarian dan badge "not adopted", "read-only", "error".
 - **Detail agent**:
-  - **Persona**: editor markdown, `⌘S`, Revert, dialog konflik (Reload / Overwrite / Save as Copy) bila file berubah di disk, lapisan persona lain (global, folder induk) ditampilkan read-only.
+  - **Persona**: editor markdown, `⌘S`, Revert, dialog konflik (Reload / Overwrite / Save as Copy) bila file berubah di disk, lapisan persona lain (global, folder induk) ditampilkan read-only. **History**: daftar versi lama dengan diff terhadap editor; *Load into Editor* memuatnya sebagai draft.
   - **Skills**: skill terpasang (link ke library, salinan + deteksi drift, lokal, link rusak), Link/Copy dari library, Detach.
-  - **Channels**: Telegram (satu bot per agent) dan Native. Token hanya berupa referensi `env:NAMA` atau `keychain:nama`; statusnya dicek terhadap file env gateway, hanya nama variabelnya.
-  - **Files**: daftar file; file secret hanya ditampilkan namanya. Reveal in Finder, Open, Edit in &lt;editor&gt;.
+  - **Channels**: Telegram (satu bot per agent) dan Native. Token hanya berupa referensi `env:NAMA` atau `keychain:nama`. Status `env:` dicek terhadap file env gateway (hanya nama variabelnya); status `keychain:` dicek dari keberadaan item di Keychain Mac ini (password tidak pernah dibaca).
+  - **Files**: daftar file (maksimal 400 entri, dengan pemberitahuan bila terpotong); file secret hanya ditampilkan namanya. Reveal in Finder, Open, Edit in &lt;editor&gt;.
   - **Config**: config runtime (`settings.json`, `models.json`, …) yang sudah diredaksi.
 - **Skill Library** (default `~/.agents/skills`): buat dari template, validasi frontmatter, edit `SKILL.md`, hapus (ke trash agesk), "used by". Skill yang tercatat di `.skill-lock.json` milik CLI `skills` hanya bisa di-link.
-- **New agent** (`⌘N`), **Adopt** (manifest `agent.toml` di folder, atau di registry agesk untuk folder global), **Settings**.
+- **New agent** (`⌘N`), **Adopt** (manifest `agent.toml` di folder, atau di registry agesk untuk folder global), **Edit…** (nama, workdir, model, thinking; komentar di manifest tetap utuh), **Settings**.
+- **Perubahan dari luar** (agent menulis persona-nya sendiri, CLI `skills`, editor lain) terdeteksi otomatis lewat FSEvents: daftar dipindai ulang, dan file yang terbuka di-reload bila tidak ada perubahan yang belum disimpan. Log sesi runtime (`~/.claude/projects`, `sessions/`, …) diabaikan.
 - Menu: `⌘N` agent baru, `⌘S` simpan, `⌘F` cari, `⌘R` rescan.
 
 ## Instalasi
@@ -72,7 +73,8 @@ Folder agent sendiri adalah sumber kebenaran: `agent.toml`, persona, dan skill a
 ## Backup dan restore
 
 - **Backup**: salin folder data di atas (`settings.toml`, `agents/`, `history/`). Folder agent dibackup seperti proyek biasa (git).
-- **Mengembalikan versi persona/skill/manifest**: buka `history/`, cari subfolder yang `path.txt`-nya berisi path file yang dimaksud, lalu salin versi yang diinginkan kembali ke tempatnya (atau tempel isinya di editor agesk lalu `⌘S`).
+- **Mengembalikan versi persona**: tab Persona → **History** → pilih versi → **Load into Editor** → `⌘S`. Teks yang diganti ikut di-backup, jadi langkah ini bisa dibatalkan dengan cara yang sama.
+- **Mengembalikan versi `SKILL.md`/manifest**: buka `history/`, cari subfolder yang `path.txt`-nya berisi path file yang dimaksud, lalu salin versi yang diinginkan kembali ke tempatnya (atau tempel isinya di editor agesk lalu `⌘S`).
 - **Mengembalikan folder yang dihapus**: pindahkan dari `trash/` kembali ke library atau folder skill agent, lalu `⌘R`.
 - **Memulai ulang settings**: hapus `settings.toml`; default read-only dipakai lagi.
 
@@ -85,10 +87,10 @@ crates/
   agesk-service/   trait AgeskService + LocalService.
   agesk-app/       UI nsh (hanya bergantung ke agesk-service + agesk-protocol).
 fixtures/          folder agent palsu untuk test (secret palsu).
-docs/              NSH_NOTES, ADAPTERS, PROTOCOL, PENDING, ROADMAP.
+docs/              DECISIONS, NSH_NOTES, ADAPTERS, PROTOCOL, ROADMAP; archive/ (brief dan log milestone).
 ```
 
-Test: `cargo test --workspace` (UI dijalankan headless dengan `nsh_testing` di atas salinan `fixtures/`). `scripts/check-deps.sh` memastikan crate non-UI bebas nsh/tokio.
+Test: `cargo test --workspace` (UI dijalankan headless dengan `nsh_testing` di atas salinan `fixtures/`). `scripts/check-deps.sh` memastikan crate non-UI bebas nsh/tokio. CI: crate non-UI di Ubuntu untuk setiap push/PR; `agesk-app` di macOS untuk `main` dan run manual.
 
 Aturan repo: jangan pernah commit secret, token, alamat IP, hostname internal, atau isi folder agent asli. Secret hanya boleh muncul sebagai referensi (`env:NAMA`).
 
