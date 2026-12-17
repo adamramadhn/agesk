@@ -102,7 +102,7 @@ pub async fn run(cfg: &Config, agent_id: &str, fresh: bool) -> Result<()> {
         agent.runtime.as_str(),
         agent.cwd.display()
     );
-    if let Some(s) = conv.resumed().await? {
+    if !fresh && let Some(s) = conv.resumed().await? {
         println!(
             "Continuing session #{}{} (/new starts another).",
             s.id,

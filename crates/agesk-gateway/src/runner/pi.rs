@@ -388,6 +388,19 @@ async fn read_loop(
     let mut had_text = false;
     let mut last_text = String::new();
     while let Some(r) = records.next().await {
+        if debug_enabled() {
+            let t = r["type"].as_str().unwrap_or("?");
+            if t != "message_update" {
+                let extra = match t {
+                    "response" => format!(" {} {}", r["command"], r["success"]),
+                    "agent_settled" => format!(" aborted={}", r["aborted"]),
+                    "queue_update" => format!(" {} {}", r["steering"], r["followUp"]),
+                    "message_end" | "message_start" => format!(" {}", r["message"]["role"]),
+                    _ => String::new(),
+                };
+                eprintln!("[pi] < {t}{extra}");
+            }
+        }
         match r["type"].as_str().unwrap_or("") {
             "response" => match r["id"].as_str() {
                 Some(id) => {
