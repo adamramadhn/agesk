@@ -1,0 +1,21 @@
+[package]
+name = "agesk-gateway"
+description = "Runs agesk agents (Pi, Claude Code) behind chat channels. The one non-UI crate allowed to use tokio."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "agesk-gateway"
+path = "src/main.rs"
+
+[dependencies]
+agesk-protocol = { path = "../agesk-protocol" }
+agesk-core = { path = "../agesk-core" }
+agesk-service = { path = "../agesk-service" }
+anyhow = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+toml = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "process", "io-util", "io-std", "sync", "time", "signal"] }

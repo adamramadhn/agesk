@@ -1,0 +1,55 @@
+//! `agesk-gateway`: runs agesk agents (Pi, Claude Code) behind chat channels.
+//! See docs/GATEWAY_PLAN.md.
+
+mod check;
+mod config;
+mod registry;
+mod runtime;
+
+use anyhow::{Result, bail};
+use std::path::PathBuf;
+
+const USAGE: &str = "\
+usage: agesk-gateway [--config <gateway.toml>] <command>
+
+commands:
+  check            list agents, channels, secret status and runtime versions
+
+config: ~/.config/agesk-gateway/gateway.toml; without it, on a Mac, the agesk app's
+settings are read (read-only).";
+
+#[tokio::main]
+async fn main() {
+    if let Err(e) = real_main().await {
+        eprintln!("agesk-gateway: {e:#}");
+        std::process::exit(1);
+    }
+}
+
+async fn real_main() -> Result<()> {
+    let mut args = std::env::args().skip(1);
+    let mut config: Option<PathBuf> = None;
+    let mut rest = Vec::new();
+    while let Some(a) = args.next() {
+        match a.as_str() {
+            "--config" => match args.next() {
+                Some(p) => config = Some(PathBuf::from(p)),
+                None => bail!("--config needs a path"),
+            },
+            "-h" | "--help" | "help" => {
+                println!("{USAGE}");
+                return Ok(());
+            }
+            _ => rest.push(a),
+        }
+    }
+    let Some(cmd) = rest.first().cloned() else {
+        println!("{USAGE}");
+        return Ok(());
+    };
+    let cfg = config::Config::load(config.as_deref())?;
+    match cmd.as_str() {
+        "check" => check::run(&cfg).await,
+        other => bail!("unknown command {other:?}\n\n{USAGE}"),
+    }
+}

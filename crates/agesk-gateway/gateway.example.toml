@@ -1,0 +1,28 @@
+# agesk-gateway config: copy to ~/.config/agesk-gateway/gateway.toml.
+# Without this file, on a Mac, the gateway reads the agesk app's settings (read-only).
+# Paths may start with `~/`.
+
+# Folders that hold agents (or are one), as in the app's settings. Always read-only here.
+[[roots]]
+path = "~/agents"
+# runtime = "pi"        # only for a root that is itself one agent
+
+# Skill libraries, so attached skills resolve as in the app (optional).
+# libraries = ["~/.agents/skills"]
+
+# NAME=value lines (chmod 600). Manifests refer to them as `env:NAME`.
+# env_file = "~/.config/agesk-gateway/env"
+
+# Sessions, the database and runtime session files.
+# state_dir = "~/.local/state/agesk-gateway"
+# database = "~/.local/state/agesk-gateway/gateway.sqlite"
+
+[claude]
+# acceptEdits, auto, bypassPermissions, manual, dontAsk or plan (`claude --help`).
+permission_mode = "acceptEdits"
+# Extra tools allowed without asking (`--allowedTools`), e.g. ["Bash(git status)"].
+allowed_tools = []
+
+[limits]
+max_sessions = 4
+idle_minutes = 30
