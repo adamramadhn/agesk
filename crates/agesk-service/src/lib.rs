@@ -73,6 +73,9 @@ pub trait AgeskService: Send + Sync {
     /// A runtime config file of the agent, redacted.
     fn read_config(&self, id: &AgentId, file: &ConfigFileId) -> Result<RedactedDoc, AgeskError>;
     fn persona_templates(&self) -> Vec<PersonaTemplate>;
+    /// The model picker's choices for `runtime`: agesk's `models.toml` (created with the
+    /// defaults on first use) and, for Pi, the providers of its `models.json`.
+    fn model_catalog(&self, runtime: RuntimeKind) -> Result<ModelCatalog, AgeskError>;
 
     // --- skills -----------------------------------------------------------------
     fn list_skills(&self) -> Result<Vec<SkillSummary>, AgeskError>;

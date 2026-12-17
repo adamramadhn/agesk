@@ -12,6 +12,7 @@ pub mod hash;
 pub mod keychain;
 pub mod lockfile;
 pub mod manifest;
+pub mod models;
 pub mod redact;
 pub mod roots;
 pub mod scan;

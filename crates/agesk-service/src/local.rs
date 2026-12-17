@@ -16,7 +16,7 @@ use agesk_core::roots::{Root, Roots};
 use agesk_core::scan::{Discovered, ScanConfig, scan, slugify};
 use agesk_core::secret_policy::{is_secret_path, sensitivity, viewable_format};
 use agesk_core::skill::{self, SkillDir};
-use agesk_core::{envfile, keychain, lockfile, redact, validate};
+use agesk_core::{envfile, keychain, lockfile, models, redact, validate};
 use agesk_protocol::*;
 use std::collections::BTreeSet;
 use std::fs;
@@ -1264,6 +1264,42 @@ impl AgeskService for LocalService {
 
     fn persona_templates(&self) -> Vec<PersonaTemplate> {
         templates::persona_templates()
+    }
+
+    fn model_catalog(&self, runtime: RuntimeKind) -> Result<ModelCatalog, AgeskError> {
+        let st = self.snapshot();
+        let path = st.writer.roots.data_dir().join(models::FILE_NAME);
+        let text = match read_text(&path)? {
+            Some((text, _)) => text,
+            None => {
+                // First use: write the defaults so the user has a file to edit. A
+                // concurrent first use finds the file there (Conflict) and reads it.
+                let _w = self.write.lock().unwrap_or_else(|e| e.into_inner());
+                match st
+                    .writer
+                    .write_text(&path, models::DEFAULT_TEXT, &Rev::absent())
+                {
+                    Ok(_) | Err(AgeskError::Conflict { .. }) => {}
+                    Err(e) => return Err(e),
+                }
+                read_text(&path)?
+                    .map(|(t, _)| t)
+                    .unwrap_or_else(|| models::DEFAULT_TEXT.to_owned())
+            }
+        };
+        let mut catalog = models::parse(&text, runtime).map_err(|message| {
+            invalid(
+                "models_parse",
+                format!("{} is not valid: {message}", path.display()),
+                Some(&path),
+            )
+        })?;
+        if runtime == RuntimeKind::Pi
+            && let Some(dir) = &st.adapters.get(RuntimeKind::Pi).paths().global_dir
+        {
+            models::merge_pi_models(&mut catalog, &dir.join("models.json"));
+        }
+        Ok(catalog)
     }
 
     fn list_skills(&self) -> Result<Vec<SkillSummary>, AgeskError> {

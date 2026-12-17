@@ -422,6 +422,34 @@ pub struct PersonaTemplate {
     pub text: String,
 }
 
+/// One model of the model picker.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ModelChoice {
+    /// Written to the manifest as `model.id`.
+    pub id: String,
+    pub label: String,
+}
+
+/// A provider and its models, as the model picker groups them.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ModelProvider {
+    /// Written to the manifest as `model.provider`.
+    pub id: String,
+    pub label: String,
+    /// Declared by the runtime's own config (Pi's `models.json`), not agesk's catalog.
+    #[serde(default)]
+    pub from_runtime_config: bool,
+    pub models: Vec<ModelChoice>,
+}
+
+/// The model picker's choices for one runtime.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ModelCatalog {
+    pub providers: Vec<ModelProvider>,
+    /// The thinking levels the runtime takes, in order.
+    pub thinking: Vec<ThinkingLevel>,
+}
+
 /// A backup of a file agesk overwrote.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FileVersion {

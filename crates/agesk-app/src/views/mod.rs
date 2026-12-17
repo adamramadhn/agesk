@@ -4,6 +4,7 @@ pub mod agent_tabs;
 pub mod agents;
 pub mod channels;
 pub mod forms;
+pub mod model_picker;
 pub mod persona;
 pub mod settings;
 pub mod skills;
