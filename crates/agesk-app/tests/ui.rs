@@ -359,6 +359,8 @@ fn skill_library_end_to_end() {
     app.press("id:agent-plain").unwrap();
     app.wait_for("id:tab-skills").unwrap();
     app.press("id:tab-skills").unwrap();
+    app.wait_for("id:attach-trigger").unwrap();
+    app.press("id:attach-trigger").unwrap();
     app.wait_for("id:btn-link-summarize").unwrap();
     app.press("id:btn-link-summarize").unwrap();
     let link = fx.p("projects/plain/skills/summarize");
@@ -370,6 +372,8 @@ fn skill_library_end_to_end() {
     }
     let target = fs::read_link(&link).unwrap();
     assert!(target.is_relative(), "{target:?}");
+    app.wait_for("id:attach-trigger").unwrap();
+    app.press("id:attach-trigger").unwrap();
     app.wait_for("id:btn-copy-notes").unwrap();
     app.press("id:btn-copy-notes").unwrap();
     let copied = fx.p("projects/plain/skills/notes/SKILL.md");
@@ -534,7 +538,10 @@ fn wizard_creates_an_agent() {
     app.press("id:wizard-runtime-pi").unwrap();
     app.wait_for("id:wizard-template-assistant").unwrap();
     app.press("id:wizard-template-assistant").unwrap();
+    app.press("id:wizard-skills-trigger").unwrap();
+    app.wait_for("id:wizard-skill-pdf-tools").unwrap();
     app.press("id:wizard-skill-pdf-tools").unwrap();
+    app.press("id:wizard-skills-done").unwrap();
     app.press("id:wizard-telegram").unwrap();
     app.type_text("id:wizard-token", "env:WRITER_TOKEN")
         .unwrap();

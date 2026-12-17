@@ -63,62 +63,6 @@ fn section(label: &str, child: impl IntoElement) -> AnyElement {
         .into_element()
 }
 
-/// The library skills as chips to choose, filtered by `query`.
-fn skill_chips(
-    library: Vec<SkillId>,
-    chosen: Signal<Vec<String>>,
-    query: Signal<String>,
-) -> impl IntoElement {
-    view().child(dynamic(move || {
-        let q = query.get().trim().to_lowercase();
-        let shown: Vec<SkillId> = library
-            .iter()
-            .filter(|s| q.is_empty() || s.as_str().contains(&q))
-            .cloned()
-            .collect();
-        if shown.is_empty() {
-            return vec![muted("No skill matches the filter.").into_element()];
-        }
-        vec![
-            row()
-                .flex_wrap()
-                .children(shown.into_iter().map(move |s| {
-                    let (k1, k2, k3) = (s.to_string(), s.to_string(), s.to_string());
-                    button()
-                        .test_id(&format!("wizard-skill-{s}"))
-                        .px_3()
-                        .py_1()
-                        .rounded(px(6.0))
-                        .bg(move || {
-                            if chosen.with(|v| v.contains(&k1)) {
-                                theme().primary
-                            } else {
-                                theme().secondary
-                            }
-                        })
-                        .child(text(k3).text_size(px(12.0)).text_color(move || {
-                            if chosen.with(|v| v.contains(&k2)) {
-                                theme().primary_foreground
-                            } else {
-                                theme().secondary_foreground
-                            }
-                        }))
-                        .on_press(move || {
-                            let k = s.to_string();
-                            chosen.update(|v| {
-                                if let Some(i) = v.iter().position(|x| *x == k) {
-                                    v.remove(i);
-                                } else {
-                                    v.push(k);
-                                }
-                            })
-                        })
-                }))
-                .into_element(),
-        ]
-    }))
-}
-
 /// The new-agent wizard: name, runtime, folder, persona template, skills, first channels.
 pub fn new_agent(ui: Ui) -> impl IntoElement {
     let name = signal(String::new());
@@ -147,12 +91,11 @@ pub fn new_agent(ui: Ui) -> impl IntoElement {
     let parent = signal(roots.first().map(|r| r.0.clone()).unwrap_or_default());
     ui.call(|s| Ok(s.persona_templates()), move |t| templates.set(t));
 
-    let library: Vec<SkillId> = ui
+    let library: Vec<SkillSummary> = ui
         .skills
         .get_untracked()
         .into_iter()
         .filter(|s| matches!(s.source, SkillSource::Library { .. }))
-        .map(|s| s.id)
         .collect();
 
     let mut fields = vec![
@@ -238,8 +181,6 @@ pub fn new_agent(ui: Ui) -> impl IntoElement {
         })),
     ));
     if !library.is_empty() {
-        let query = signal(String::new());
-        let total = library.len();
         fields.push(section(
             "SKILLS FROM THE LIBRARY (optional)",
             view()
@@ -247,20 +188,11 @@ pub fn new_agent(ui: Ui) -> impl IntoElement {
                 .child(muted(
                     "Chosen skills are linked, not copied: the agent uses the library's version, so later edits to a skill reach it too. Change them any time in the Skills tab.",
                 ))
-                .child(
-                    row()
-                        .child(view().flex_1().child(field(
-                            "",
-                            query,
-                            &format!("Filter {total} skills"),
-                            "wizard-skill-filter",
-                        )))
-                        .child(muted(move || match skills.with(|v| v.len()) {
-                            0 => "none chosen".to_owned(),
-                            n => format!("{n} chosen"),
-                        })),
-                )
-                .child(skill_chips(library, skills, query)),
+                .child(super::skill_picker::skill_multi_picker(
+                    library,
+                    skills,
+                    "wizard-skill",
+                )),
         ));
     }
     // A token reference that names this agent, as an example.

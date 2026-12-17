@@ -7,6 +7,7 @@ pub mod forms;
 pub mod model_picker;
 pub mod persona;
 pub mod settings;
+pub mod skill_picker;
 pub mod skills;
 pub mod widgets;
 pub mod wizard;

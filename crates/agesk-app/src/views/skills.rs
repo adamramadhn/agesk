@@ -330,10 +330,7 @@ fn delete_skill(ui: Ui, id: SkillId, used_by: Vec<AgentId>) {
 }
 
 /// The Skills tab's attach list: library skills not attached yet, with Link and Copy.
-/// Rows shown without a filter; the rest are found by typing.
-const ATTACH_SHOWN: usize = 30;
-
-/// The Skills tab's "add from library" list: filterable, Link or Copy per skill.
+/// The Skills tab's "add from the library" dropdown: search, then Link or Copy.
 pub fn attach_bar(ui: Ui, d: &AgentDetail) -> impl IntoElement {
     let col = view()
         .px_4()
@@ -359,54 +356,10 @@ pub fn attach_bar(ui: Ui, d: &AgentDetail) -> impl IntoElement {
     if candidates.is_empty() {
         return col.child(muted("Every library skill is already in this agent."));
     }
-    let total = candidates.len();
-    let query = signal(String::new());
-    col.child(muted(
-        "Link uses the library's skill, so later edits to it reach this agent (recommended). Copy puts an independent copy in the agent's folder that you can change on its own.",
+    col.child(super::skill_picker::skill_attach_picker(
+        candidates,
+        move |skill, mode| attach(ui, agent.clone(), skill, mode),
     ))
-    .child(field(
-        "",
-        query,
-        &format!("Filter {total} skills by name or description"),
-        "attach-filter",
-    ))
-    .child(dynamic(move || {
-        let q = query.get().trim().to_lowercase();
-        let matches: Vec<&SkillSummary> = candidates
-            .iter()
-            .filter(|s| {
-                q.is_empty()
-                    || s.id.as_str().contains(&q)
-                    || s.description.to_lowercase().contains(&q)
-            })
-            .collect();
-        let mut out = Vec::new();
-        if matches.is_empty() {
-            out.push(muted("No library skill matches.").into_element());
-        }
-        let hidden = matches.len().saturating_sub(ATTACH_SHOWN);
-        for s in matches.into_iter().take(ATTACH_SHOWN) {
-            let (a1, a2) = (agent.clone(), agent.clone());
-            let (k1, k2) = (s.id.clone(), s.id.clone());
-            out.push(
-                row()
-                    .py_1()
-                    .child(body(s.id.to_string()))
-                    .child(muted(s.description.clone()).flex_1().truncate())
-                    .child(btn_as(&format!("btn-link-{}", s.id), "Link", move || {
-                        attach(ui, a1.clone(), k1.clone(), AttachMode::Symlink)
-                    }))
-                    .child(btn_as(&format!("btn-copy-{}", s.id), "Copy", move || {
-                        attach(ui, a2.clone(), k2.clone(), AttachMode::Copy)
-                    }))
-                    .into_element(),
-            );
-        }
-        if hidden > 0 {
-            out.push(muted(format!("{hidden} more: type to find them.")).into_element());
-        }
-        out
-    }))
 }
 
 fn attach(ui: Ui, agent: AgentId, skill: SkillId, mode: AttachMode) {
