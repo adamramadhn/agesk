@@ -7,6 +7,17 @@
   "root": "App",
   "appearance": "system",
   "icon": "assets/icon.svg",
+  "window": {
+    "defaultSize": {
+      "width": 1240,
+      "height": 800
+    },
+    "minSize": {
+      "width": 900,
+      "height": 560
+    },
+    "restoreBounds": true
+  },
   "macos": {
     "infoPlist": {
       "LSApplicationCategoryType": "public.app-category.developer-tools",
