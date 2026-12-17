@@ -10,7 +10,7 @@ pub mod api;
 
 use crate::commands::{self, COMMANDS, Input};
 use crate::config::Config;
-use crate::conversation::{Conversation, Reply, Sent};
+use crate::conversation::{Conversation, Reply, Sent, SessionItem};
 use crate::runner::{AgentSpec, Choices, RunnerEvent, parse_thinking, thinking_name};
 use crate::secrets::Secret;
 use crate::store::Store;
@@ -286,9 +286,9 @@ async fn handle_update(
     }
 }
 
-/// The `/model` and `/thinking` pickers (inline keyboards). Button data: `m:<n>` (a
-/// model from the last menu), `m:d` (runtime default), `m:k` (keep, go to effort),
-/// `t:<level>`, `t:d` (default), `t:k` (keep).
+/// The `/model`, `/thinking` and `/sessions` pickers (inline keyboards). Button data:
+/// `m:<n>` (a model from the last menu), `m:d` (runtime default), `m:k` (keep, go to
+/// effort), `t:<level>`, `t:d` (default), `t:k` (keep), `s:<session>`, `s:new`.
 #[derive(Default)]
 struct Picker {
     /// Model values offered by the last model menu, by index.
@@ -389,6 +389,33 @@ impl Picker {
     }
 }
 
+/// `/sessions`: one button per session, then "New session".
+fn session_menu(items: &[SessionItem]) -> (String, Value) {
+    let mut rows: Vec<Vec<Value>> = items
+        .iter()
+        .map(|s| {
+            let title: String = s.title.chars().take(32).collect();
+            let more = if s.title.chars().count() > 32 {
+                "…"
+            } else {
+                ""
+            };
+            let mark = if s.active { "▶ " } else { "" };
+            vec![button(
+                &format!("{mark}#{} · {} · {title}{more}", s.id, s.ago),
+                &format!("s:{}", s.id),
+            )]
+        })
+        .collect();
+    rows.push(vec![button("➕ New session", "s:new")]);
+    let text = if items.is_empty() {
+        "No sessions yet.".to_owned()
+    } else {
+        "Sessions (▶ = current). Choose one to continue:".to_owned()
+    };
+    (text, json!({"inline_keyboard": rows}))
+}
+
 /// Handles one picker button. Returns the toast to show on the button.
 async fn press(
     conv: &mut Conversation,
@@ -422,6 +449,18 @@ async fn press(
                 let note = if which == "k" { "" } else { "Model set ✓\n" };
                 let (text, kb) = Picker::level_menu(&c, note);
                 Ok((text, Some(kb)))
+            }
+            Some(("s", which)) => {
+                let cmd = match which {
+                    "new" => Command::NewSession,
+                    id => Command::Switch {
+                        session: agesk_protocol::SessionId::new(id),
+                    },
+                };
+                match conv.command(cmd).await? {
+                    Reply::Text(t) => Ok((t, None)),
+                    Reply::Turn => Ok(("…".into(), None)),
+                }
             }
             Some(("t", which)) => {
                 match which {
@@ -696,6 +735,17 @@ async fn worker(
                         let _ = api.send_message(chat, thread, &format!("{} ({})\n\n{}", agent.name, agent.runtime.as_str(), commands::help_text())).await;
                     }
                     Input::Invalid(m) => { let _ = api.send_message(chat, thread, &m).await; }
+                    Input::SessionMenu => {
+                        match conv.session_list().await {
+                            Ok(items) => {
+                                let (t, kb) = session_menu(&items);
+                                if let Err(e) = api.send_markup(chat, thread, &t, &kb).await {
+                                    log!("telegram {}: sending the picker failed: {e}", agent.id);
+                                }
+                            }
+                            Err(e) => { let _ = api.send_message(chat, thread, &format!("⚠️ {e:#}")).await; }
+                        }
+                    }
                     Input::ModelMenu | Input::ThinkingMenu => {
                         let model = matches!(commands::parse(&text, Some(&username)), Input::ModelMenu);
                         match conv.choices().await {

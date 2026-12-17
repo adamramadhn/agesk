@@ -26,6 +26,14 @@ pub enum Sent {
 
 const SESSIONS_SHOWN: usize = 15;
 
+/// One row of `/sessions`.
+pub struct SessionItem {
+    pub id: i64,
+    pub active: bool,
+    pub ago: String,
+    pub title: String,
+}
+
 pub struct Conversation {
     pub agent: AgentSpec,
     runner: AnyRunner,
@@ -272,7 +280,8 @@ impl Conversation {
         }
     }
 
-    async fn list_sessions(&self) -> Result<String> {
+    /// This chat's sessions, most recently used first.
+    pub async fn session_list(&self) -> Result<Vec<SessionItem>> {
         let rows = self
             .store
             .sessions(&self.key, &self.agent.id, SESSIONS_SHOWN)
@@ -282,23 +291,36 @@ impl Conversation {
             .active_session(&self.key, &self.agent.id)
             .await?
             .map(|r| r.id);
-        if rows.is_empty() {
+        let t = now();
+        Ok(rows
+            .into_iter()
+            .map(|r| SessionItem {
+                id: r.id,
+                active: Some(r.id) == active,
+                ago: ago(t - r.last_used),
+                title: match (r.title, r.started) {
+                    (Some(title), _) => title,
+                    (None, false) => "(empty)".into(),
+                    (None, true) => "(untitled)".into(),
+                },
+            })
+            .collect())
+    }
+
+    async fn list_sessions(&self) -> Result<String> {
+        let items = self.session_list().await?;
+        if items.is_empty() {
             return Ok("No sessions yet.".into());
         }
-        let t = now();
-        let lines: Vec<String> = rows
+        let lines: Vec<String> = items
             .iter()
-            .map(|r| {
+            .map(|s| {
                 format!(
                     "{} #{}  {}  {}",
-                    if Some(r.id) == active { "▶" } else { " " },
-                    r.id,
-                    ago(t - r.last_used),
-                    match (&r.title, r.started) {
-                        (Some(title), _) => title.clone(),
-                        (None, false) => "(empty)".into(),
-                        (None, true) => "(untitled)".into(),
-                    }
+                    if s.active { "▶" } else { " " },
+                    s.id,
+                    s.ago,
+                    s.title
                 )
             })
             .collect();

@@ -45,7 +45,9 @@ Kalau file ini tidak ada dan gateway jalan di Mac, gateway membaca settings app 
 
 `--config <path>` memakai config lain. `AGESK_GATEWAY_DEBUG=1` mencetak baris perintah runtime dan stderr-nya.
 
-Slash command (terminal dan Telegram): `/new`, `/sessions`, `/switch <n>`, `/compact [instruksi]`, `/stop`, `/model`, `/thinking`, `/status`, `/help`.
+Slash command (terminal dan Telegram): `/new`, `/sessions`, `/compact [instruksi]`, `/stop`, `/model`, `/thinking`, `/status`, `/help`.
+
+**Pilihan, bukan ketikan.** `/sessions` (atau `/switch` tanpa argumen) menampilkan sesi percakapan ini: di Telegram berupa tombol per sesi plus *New session*, di terminal berupa daftar (`/switch <nomor>`).
 
 **Model dan effort.** `/model` tanpa argumen menampilkan pilihan model. Di Telegram pilihannya berupa tombol; setelah model dipilih, muncul tombol effort. Di terminal tampil daftar bernomor, lalu pilih dengan `/model <nomor>`. `/thinking` tanpa argumen hanya menampilkan pilihan effort. `/model <id>`, `/model default`, `/thinking <level>`, dan `/thinking default` juga bisa langsung diketik.
 

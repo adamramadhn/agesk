@@ -6,8 +6,7 @@ use agesk_protocol::{Command, SessionId};
 /// Commands shown in help and registered with Telegram's `setMyCommands`.
 pub const COMMANDS: &[(&str, &str)] = &[
     ("new", "Start a new session"),
-    ("sessions", "List this chat's sessions"),
-    ("switch", "Continue another session: /switch <number>"),
+    ("sessions", "Choose a session to continue"),
     ("compact", "Compact the context: /compact [instructions]"),
     ("stop", "Stop the running turn"),
     ("model", "Choose the model and effort"),
@@ -23,6 +22,8 @@ pub enum Input {
     ModelMenu,
     /// `/thinking` alone: offer the levels.
     ThinkingMenu,
+    /// `/sessions`, or `/switch` alone: offer the sessions.
+    SessionMenu,
     /// `/thinking default`: back to the runtime's default (Claude).
     ThinkingDefault,
     /// A slash command that is unknown or has bad arguments: the message to show.
@@ -59,10 +60,10 @@ pub fn parse(text: &str, bot: Option<&str>) -> Input {
     };
     let cmd = match name.to_ascii_lowercase().as_str() {
         "new" | "reset" => Command::NewSession,
-        "sessions" => Command::ListSessions,
+        "sessions" => return Input::SessionMenu,
         "switch" | "resume" => {
             if args.is_empty() {
-                return Input::Invalid("usage: /switch <number from /sessions>".into());
+                return Input::SessionMenu;
             }
             Command::Switch {
                 session: SessionId::new(args),

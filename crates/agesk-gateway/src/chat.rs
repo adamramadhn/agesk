@@ -144,6 +144,14 @@ pub async fn run(cfg: &Config, agent_id: &str, fresh: bool) -> Result<()> {
                         screen.line(&m);
                         if !conv.is_busy() { screen.prompt(); }
                     }
+                    Input::SessionMenu => {
+                        match conv.command(Command::ListSessions).await {
+                            Ok(Reply::Text(t)) => screen.line(&t),
+                            Ok(Reply::Turn) => {}
+                            Err(e) => screen.line(&format!("! {e:#}")),
+                        }
+                        if !conv.is_busy() { screen.prompt(); }
+                    }
                     Input::ModelMenu | Input::ThinkingMenu => {
                         let model_menu = matches!(commands::parse(&line, None), Input::ModelMenu);
                         match conv.choices().await {
