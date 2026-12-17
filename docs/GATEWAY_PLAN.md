@@ -1,6 +1,6 @@
 # Rencana: agent di VPS lewat `agesk-gateway`
 
-Status: **G1–G4 dibangun** (Desember 2026). G1–G3 sudah dicoba di Mac; G4 (Telegram) menunggu uji dengan bot sungguhan. Berikutnya G5 (deploy VPS). Cara pakai: [`GATEWAY.md`](GATEWAY.md). Mengikuti [`ROADMAP.md`](ROADMAP.md) §1 dan [`PROTOCOL.md`](PROTOCOL.md), dengan keputusan pengguna (Desember 2026):
+Status: **G1–G4 selesai dan dicoba di Mac** (Desember 2026), termasuk Telegram dengan bot sungguhan, pemilih model/effort dan pemilih sesi. Berikutnya G5 (deploy VPS). Cara pakai: [`GATEWAY.md`](GATEWAY.md). Mengikuti [`ROADMAP.md`](ROADMAP.md) §1 dan [`PROTOCOL.md`](PROTOCOL.md), dengan keputusan pengguna (Desember 2026):
 
 | Topik | Keputusan |
 |---|---|
