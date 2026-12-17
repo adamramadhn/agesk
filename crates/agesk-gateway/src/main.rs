@@ -1,9 +1,13 @@
 //! `agesk-gateway`: runs agesk agents (Pi, Claude Code) behind chat channels.
 //! See docs/GATEWAY_PLAN.md.
 
+mod chat;
 mod check;
+mod commands;
 mod config;
+mod conversation;
 mod registry;
+mod runner;
 mod runtime;
 
 use anyhow::{Result, bail};
@@ -14,6 +18,9 @@ usage: agesk-gateway [--config <gateway.toml>] <command>
 
 commands:
   check            list agents, channels, secret status and runtime versions
+  chat <agent-id>  talk to an agent in this terminal
+
+AGESK_GATEWAY_DEBUG=1 prints runtime command lines and stderr.
 
 config: ~/.config/agesk-gateway/gateway.toml; without it, on a Mac, the agesk app's
 settings are read (read-only).";
@@ -50,6 +57,10 @@ async fn real_main() -> Result<()> {
     let cfg = config::Config::load(config.as_deref())?;
     match cmd.as_str() {
         "check" => check::run(&cfg).await,
+        "chat" => match rest.get(1) {
+            Some(id) => chat::run(&cfg, id).await,
+            None => bail!("usage: agesk-gateway chat <agent-id>"),
+        },
         other => bail!("unknown command {other:?}\n\n{USAGE}"),
     }
 }

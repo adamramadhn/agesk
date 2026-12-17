@@ -57,4 +57,12 @@ impl Registry {
             .await?
             .map_err(|e| anyhow!("{e}"))
     }
+
+    /// The agent named on the command line (`AgentId` syntax checked first).
+    pub async fn find(&self, id: &str) -> Result<AgentDetail> {
+        let parsed = AgentId::new(id).map_err(|e| anyhow!("{id:?} is not an agent id: {e}"))?;
+        self.agent(&parsed)
+            .await
+            .with_context(|| format!("agent {id}"))
+    }
 }
