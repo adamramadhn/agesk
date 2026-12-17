@@ -42,6 +42,18 @@ pub struct SessionRef {
     pub started: bool,
 }
 
+/// What `/model` and `/thinking` offer, and what is set now.
+#[derive(Clone, Debug, Default)]
+pub struct Choices {
+    /// (value for `set_model`, label).
+    pub models: Vec<(String, String)>,
+    pub current_model: Option<String>,
+    pub levels: Vec<ThinkingLevel>,
+    pub current_level: Option<ThinkingLevel>,
+    /// The runtime has a "default" for both (Claude: the account's model and effort).
+    pub has_default: bool,
+}
+
 /// What a runner needs to know about its agent.
 #[derive(Clone, Debug)]
 pub struct AgentSpec {
@@ -132,7 +144,13 @@ pub trait Runner: Send {
     ) -> impl Future<Output = Result<Option<String>>> + Send;
     /// `provider/id` or `id`.
     fn set_model(&mut self, model: &str) -> impl Future<Output = Result<()>> + Send;
-    fn set_thinking(&mut self, level: ThinkingLevel) -> impl Future<Output = Result<()>> + Send;
+    /// `None`: back to the runtime's default.
+    fn set_thinking(
+        &mut self,
+        level: Option<ThinkingLevel>,
+    ) -> impl Future<Output = Result<()>> + Send;
+    /// The models and levels to offer.
+    fn choices(&mut self) -> impl Future<Output = Result<Choices>> + Send;
     fn status(&mut self) -> impl Future<Output = Result<String>> + Send;
     /// The current session, once known.
     fn session(&self) -> Option<SessionRef>;
@@ -204,8 +222,11 @@ impl Runner for AnyRunner {
     async fn set_model(&mut self, model: &str) -> Result<()> {
         delegate!(self, r => r.set_model(model).await)
     }
-    async fn set_thinking(&mut self, level: ThinkingLevel) -> Result<()> {
+    async fn set_thinking(&mut self, level: Option<ThinkingLevel>) -> Result<()> {
         delegate!(self, r => r.set_thinking(level).await)
+    }
+    async fn choices(&mut self) -> Result<Choices> {
+        delegate!(self, r => r.choices().await)
     }
     async fn status(&mut self) -> Result<String> {
         delegate!(self, r => r.status().await)

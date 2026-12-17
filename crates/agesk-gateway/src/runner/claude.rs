@@ -9,7 +9,9 @@
 //! `control_request`s.
 
 use super::proc::{Proc, Records, Stdin, debug_enabled, tail_text, write_record};
-use super::{AgentSpec, Events, Runner, RunnerEvent, SessionRef, model_args, thinking_name};
+use super::{
+    AgentSpec, Choices, Events, Runner, RunnerEvent, SessionRef, model_args, thinking_name,
+};
 use crate::config::ClaudeConfig;
 use crate::runtime::which;
 use agesk_protocol::{RuntimeKind, ThinkingLevel};
@@ -35,6 +37,8 @@ pub struct ClaudeRunner {
     agent: AgentSpec,
     permission_mode: String,
     allowed_tools: Vec<String>,
+    catalog: Vec<(String, String)>,
+    levels: Vec<ThinkingLevel>,
     model: Option<String>,
     thinking: Option<ThinkingLevel>,
     session: SessionRef,
@@ -64,6 +68,8 @@ impl ClaudeRunner {
             agent: agent.clone(),
             permission_mode: cfg.permission_mode.clone(),
             allowed_tools: cfg.allowed_tools.clone(),
+            catalog: cfg.models.clone(),
+            levels: cfg.levels.clone(),
             model: None,
             thinking: None,
             session: session.unwrap_or_else(new_session),
@@ -238,11 +244,26 @@ impl Runner for ClaudeRunner {
         Ok(())
     }
 
-    async fn set_thinking(&mut self, level: ThinkingLevel) -> Result<()> {
+    async fn set_thinking(&mut self, level: Option<ThinkingLevel>) -> Result<()> {
         self.refuse_while_busy("/thinking")?;
-        self.thinking = Some(level);
+        self.thinking = level;
         self.stop_process().await;
         Ok(())
+    }
+
+    async fn choices(&mut self) -> Result<Choices> {
+        Ok(Choices {
+            models: self.catalog.clone(),
+            current_model: self
+                .model
+                .clone()
+                .or_else(|| self.agent.model.as_ref().and_then(|m| m.id.clone())),
+            levels: self.levels.clone(),
+            current_level: self
+                .thinking
+                .or(self.agent.model.as_ref().and_then(|m| m.thinking)),
+            has_default: true,
+        })
     }
 
     async fn status(&mut self) -> Result<String> {

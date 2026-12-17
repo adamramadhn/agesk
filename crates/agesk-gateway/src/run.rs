@@ -92,7 +92,11 @@ async fn bots(reg: &Registry) -> Result<Vec<BotSpec>> {
     Ok(out)
 }
 
-pub async fn run(cfg: Config) -> Result<()> {
+pub async fn run(mut cfg: Config) -> Result<()> {
+    Registry::open(&cfg)
+        .await?
+        .fill_claude_choices(&mut cfg)
+        .await;
     let mut hup = signal(SignalKind::hangup())?;
     let mut term = signal(SignalKind::terminate())?;
     let store = Store::open(&cfg.database)?;

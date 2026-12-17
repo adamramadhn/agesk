@@ -4,7 +4,10 @@
 //! `--session <file>`.
 
 use super::proc::{Proc, Records, Stdin, debug_enabled, tail_text, write_record};
-use super::{AgentSpec, Events, Runner, RunnerEvent, SessionRef, model_args, thinking_name};
+use super::{
+    AgentSpec, Choices, Events, Runner, RunnerEvent, SessionRef, model_args, parse_thinking,
+    thinking_name,
+};
 use crate::runtime::which;
 use agesk_protocol::{RuntimeKind, ThinkingLevel};
 use anyhow::{Context, Result, anyhow, bail};
@@ -267,8 +270,11 @@ impl Runner for PiRunner {
         .map(|_| ())
     }
 
-    async fn set_thinking(&mut self, level: ThinkingLevel) -> Result<()> {
+    async fn set_thinking(&mut self, level: Option<ThinkingLevel>) -> Result<()> {
         self.refuse_while_busy("/thinking")?;
+        let Some(level) = level else {
+            bail!("Pi has no default level to go back to: pick one");
+        };
         self.ensure_started().await?;
         self.request(
             json!({"type": "set_thinking_level", "level": thinking_name(level)}),
@@ -276,6 +282,57 @@ impl Runner for PiRunner {
         )
         .await
         .map(|_| ())
+    }
+
+    async fn choices(&mut self) -> Result<Choices> {
+        self.ensure_started().await?;
+        let models = self
+            .request(json!({"type": "get_available_models"}), 30)
+            .await?;
+        let list = models["models"].as_array().cloned().unwrap_or_default();
+        let providers: std::collections::BTreeSet<&str> =
+            list.iter().filter_map(|m| m["provider"].as_str()).collect();
+        let several = providers.len() > 1;
+        let models = list
+            .iter()
+            .filter_map(|m| {
+                let p = m["provider"].as_str()?;
+                let id = m["id"].as_str()?;
+                let name = m["name"].as_str().filter(|n| !n.is_empty()).unwrap_or(id);
+                let label = if several {
+                    format!("{p} · {name}")
+                } else {
+                    name.to_owned()
+                };
+                Some((format!("{p}/{id}"), label))
+            })
+            .collect();
+        let state = self.request(json!({"type": "get_state"}), 30).await?;
+        let current_model = match (
+            state["model"]["provider"].as_str(),
+            state["model"]["id"].as_str(),
+        ) {
+            (Some(p), Some(i)) => Some(format!("{p}/{i}")),
+            _ => None,
+        };
+        let levels = self
+            .request(json!({"type": "get_available_thinking_levels"}), 30)
+            .await?;
+        let levels = levels["levels"]
+            .as_array()
+            .map(|a| {
+                a.iter()
+                    .filter_map(|l| l.as_str().and_then(parse_thinking))
+                    .collect()
+            })
+            .unwrap_or_default();
+        Ok(Choices {
+            models,
+            current_model,
+            levels,
+            current_level: state["thinkingLevel"].as_str().and_then(parse_thinking),
+            has_default: false,
+        })
     }
 
     async fn status(&mut self) -> Result<String> {

@@ -45,7 +45,14 @@ Kalau file ini tidak ada dan gateway jalan di Mac, gateway membaca settings app 
 
 `--config <path>` memakai config lain. `AGESK_GATEWAY_DEBUG=1` mencetak baris perintah runtime dan stderr-nya.
 
-Slash command (terminal dan Telegram): `/new`, `/sessions`, `/switch <n>`, `/compact [instruksi]`, `/stop`, `/model <id|provider/id|default>`, `/thinking <level>`, `/status`, `/help`. Pesan yang dikirim saat agent sedang menjawab diantrikan dan dikirim setelah giliran selesai.
+Slash command (terminal dan Telegram): `/new`, `/sessions`, `/switch <n>`, `/compact [instruksi]`, `/stop`, `/model`, `/thinking`, `/status`, `/help`.
+
+**Model dan effort.** `/model` tanpa argumen menampilkan pilihan model. Di Telegram pilihannya berupa tombol; setelah model dipilih, muncul tombol effort. Di terminal tampil daftar bernomor, lalu pilih dengan `/model <nomor>`. `/thinking` tanpa argumen hanya menampilkan pilihan effort. `/model <id>`, `/model default`, `/thinking <level>`, dan `/thinking default` juga bisa langsung diketik.
+
+| Runtime | Daftar model | Daftar effort | Disimpan di |
+|---|---|---|---|
+| Pi | `get_available_models` dari Pi (model yang terkonfigurasi) | `get_available_thinking_levels` (sesuai model aktif) | transkrip sesi Pi. RPC tidak mengubah `~/.pi/agent/settings.json`. |
+| Claude Code | katalog `models.toml` agesk, plus *Default* (model akun OAuth) | `low`–`max`, plus *default* | SQLite gateway, per percakapan; tetap ada setelah restart | Pesan yang dikirim saat agent sedang menjawab diantrikan dan dikirim setelah giliran selesai.
 
 ## Runtime
 

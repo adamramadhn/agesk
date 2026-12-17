@@ -11,10 +11,10 @@ pub mod api;
 use crate::commands::{self, COMMANDS, Input};
 use crate::config::Config;
 use crate::conversation::{Conversation, Reply, Sent};
-use crate::runner::{AgentSpec, RunnerEvent};
+use crate::runner::{AgentSpec, Choices, RunnerEvent, parse_thinking, thinking_name};
 use crate::secrets::Secret;
 use crate::store::Store;
-use agesk_protocol::{ChannelKind, Command, ConversationKey};
+use agesk_protocol::{ChannelKind, Command, ConversationKey, ThinkingLevel};
 use api::{Api, ApiError};
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
@@ -100,15 +100,14 @@ pub async fn run_bot(ctx: Arc<Ctx>, spec: BotSpec, mut stop: watch::Receiver<boo
         .flatten()
         .and_then(|s| s.parse().ok())
         .unwrap_or(0);
-    let mut workers: HashMap<String, (mpsc::UnboundedSender<String>, JoinHandle<()>)> =
-        HashMap::new();
+    let mut workers: Workers = HashMap::new();
     let mut backoff = 5u64;
 
     loop {
         let body = json!({
             "offset": offset,
             "timeout": POLL_TIMEOUT,
-            "allowed_updates": ["message"],
+            "allowed_updates": ["message", "callback_query"],
         });
         let result = tokio::select! {
             _ = stop.changed() => break,
@@ -168,26 +167,53 @@ pub async fn run_bot(ctx: Arc<Ctx>, spec: BotSpec, mut stop: watch::Receiver<boo
     log!("telegram {agent}: stopped");
 }
 
+/// What a conversation's worker receives.
+enum Inbound {
+    Text(String),
+    /// An inline-keyboard button: its callback id, the message it is on, its data.
+    Button {
+        query: String,
+        message: i64,
+        data: String,
+    },
+}
+
+type Workers = HashMap<String, (mpsc::UnboundedSender<Inbound>, JoinHandle<()>)>;
+
 async fn handle_update(
     ctx: &Arc<Ctx>,
     spec: &BotSpec,
     api: &Api,
     bot_id: &str,
     username: &str,
-    workers: &mut HashMap<String, (mpsc::UnboundedSender<String>, JoinHandle<()>)>,
+    workers: &mut Workers,
     u: &Value,
 ) {
     let agent = &spec.agent.id;
-    let msg = &u["message"];
+    let callback = &u["callback_query"];
+    let is_button = callback.is_object();
+    let msg = if is_button {
+        &callback["message"]
+    } else {
+        &u["message"]
+    };
+    let from_field = if is_button {
+        &callback["from"]
+    } else {
+        &msg["from"]
+    };
     let (Some(chat), Some(from), Some(message_id)) = (
         msg["chat"]["id"].as_i64(),
-        msg["from"]["id"].as_i64(),
+        from_field["id"].as_i64(),
         msg["message_id"].as_i64(),
     ) else {
         return;
     };
     if !spec.allowed_users.contains(&from) {
         log!("telegram {agent}: ignored a message from user {from} (not in allowed_user_ids)");
+        if let Some(id) = callback["id"].as_str() {
+            api.answer_callback(id, None).await;
+        }
         return;
     }
     let private = msg["chat"]["type"] == "private";
@@ -200,23 +226,36 @@ async fn handle_update(
     } else {
         None
     };
+    let seen_id = match callback["id"].as_str() {
+        Some(id) => format!("cb:{id}"),
+        None => format!("{chat}:{message_id}"),
+    };
     match ctx
         .store
-        .first_seen(
-            &format!("telegram:{bot_id}"),
-            &format!("{chat}:{message_id}"),
-        )
+        .first_seen(&format!("telegram:{bot_id}"), &seen_id)
         .await
     {
         Ok(true) => {}
         Ok(false) => return,
         Err(e) => log!("telegram {agent}: database: {e:#}"),
     }
-    let Some(text) = msg["text"].as_str() else {
-        let _ = api
-            .send_message(chat, thread, "Only text messages are supported for now.")
-            .await;
-        return;
+    let inbound = if is_button {
+        let (Some(query), Some(data)) = (callback["id"].as_str(), callback["data"].as_str()) else {
+            return;
+        };
+        Inbound::Button {
+            query: query.to_owned(),
+            message: message_id,
+            data: data.to_owned(),
+        }
+    } else {
+        let Some(text) = msg["text"].as_str() else {
+            let _ = api
+                .send_message(chat, thread, "Only text messages are supported for now.")
+                .await;
+            return;
+        };
+        Inbound::Text(text.to_owned())
     };
     let key = ConversationKey::new(
         ChannelKind::Telegram,
@@ -243,7 +282,179 @@ async fn handle_update(
         workers.insert(key.clone(), (tx, h));
     }
     if let Some((tx, _)) = workers.get(&key) {
-        let _ = tx.send(text.to_owned());
+        let _ = tx.send(inbound);
+    }
+}
+
+/// The `/model` and `/thinking` pickers (inline keyboards). Button data: `m:<n>` (a
+/// model from the last menu), `m:d` (runtime default), `m:k` (keep, go to effort),
+/// `t:<level>`, `t:d` (default), `t:k` (keep).
+#[derive(Default)]
+struct Picker {
+    /// Model values offered by the last model menu, by index.
+    models: Vec<String>,
+}
+
+fn button(text: &str, data: &str) -> Value {
+    json!({"text": text, "callback_data": data})
+}
+
+fn label_of(c: &Choices, value: Option<&str>) -> String {
+    match value {
+        None => "runtime default".into(),
+        Some(v) => c
+            .models
+            .iter()
+            .find(|(m, _)| m == v)
+            .map(|(_, l)| format!("{l} ({v})"))
+            .unwrap_or_else(|| v.to_owned()),
+    }
+}
+
+fn level_label(l: Option<ThinkingLevel>) -> &'static str {
+    l.map(thinking_name).unwrap_or("default")
+}
+
+impl Picker {
+    fn model_menu(&mut self, c: &Choices) -> (String, Value) {
+        self.models = c.models.iter().map(|(v, _)| v.clone()).collect();
+        let mut rows: Vec<Vec<Value>> = Vec::new();
+        for (i, chunk) in c.models.chunks(2).enumerate() {
+            rows.push(
+                chunk
+                    .iter()
+                    .enumerate()
+                    .map(|(j, (v, l))| {
+                        let mark = if c.current_model.as_deref() == Some(v.as_str()) {
+                            "✓ "
+                        } else {
+                            ""
+                        };
+                        button(&format!("{mark}{l}"), &format!("m:{}", i * 2 + j))
+                    })
+                    .collect(),
+            );
+        }
+        let mut last = Vec::new();
+        if c.has_default {
+            let mark = if c.current_model.is_none() {
+                "✓ "
+            } else {
+                ""
+            };
+            last.push(button(&format!("{mark}Default"), "m:d"));
+        }
+        last.push(button("Keep, choose effort →", "m:k"));
+        rows.push(last);
+        let text = format!(
+            "Model: {}\nEffort: {}\n\nChoose a model:",
+            label_of(c, c.current_model.as_deref()),
+            level_label(c.current_level)
+        );
+        (text, json!({"inline_keyboard": rows}))
+    }
+
+    fn level_menu(c: &Choices, note: &str) -> (String, Value) {
+        let mut buttons: Vec<Value> = c
+            .levels
+            .iter()
+            .map(|l| {
+                let mark = if c.current_level == Some(*l) {
+                    "✓ "
+                } else {
+                    ""
+                };
+                button(
+                    &format!("{mark}{}", thinking_name(*l)),
+                    &format!("t:{}", thinking_name(*l)),
+                )
+            })
+            .collect();
+        if c.has_default {
+            let mark = if c.current_level.is_none() {
+                "✓ "
+            } else {
+                ""
+            };
+            buttons.push(button(&format!("{mark}default"), "t:d"));
+        }
+        let mut rows: Vec<Vec<Value>> = buttons.chunks(3).map(|r| r.to_vec()).collect();
+        rows.push(vec![button("Keep", "t:k")]);
+        let text = format!(
+            "{note}Model: {}\nEffort: {}\n\nChoose the effort:",
+            label_of(c, c.current_model.as_deref()),
+            level_label(c.current_level)
+        );
+        (text, json!({"inline_keyboard": rows}))
+    }
+}
+
+/// Handles one picker button. Returns the toast to show on the button.
+async fn press(
+    conv: &mut Conversation,
+    picker: &mut Picker,
+    api: &Api,
+    chat: i64,
+    message: i64,
+    data: &str,
+) -> Option<String> {
+    if conv.is_busy() {
+        return Some("Busy: wait for the answer or /stop first".into());
+    }
+    let result: anyhow::Result<(String, Option<Value>)> = async {
+        match data.split_once(':') {
+            Some(("m", which)) => {
+                match which {
+                    "k" => {}
+                    "d" => conv.set_model(None).await?,
+                    n => {
+                        let value = n
+                            .parse::<usize>()
+                            .ok()
+                            .and_then(|i| picker.models.get(i).cloned())
+                            .ok_or_else(|| {
+                                anyhow::anyhow!("this menu is old: send /model again")
+                            })?;
+                        conv.set_model(Some(&value)).await?;
+                    }
+                }
+                let c = conv.choices().await?;
+                let note = if which == "k" { "" } else { "Model set ✓\n" };
+                let (text, kb) = Picker::level_menu(&c, note);
+                Ok((text, Some(kb)))
+            }
+            Some(("t", which)) => {
+                match which {
+                    "k" => {}
+                    "d" => conv.set_thinking(None).await?,
+                    l => {
+                        let level = parse_thinking(l)
+                            .ok_or_else(|| anyhow::anyhow!("unknown level {l}"))?;
+                        conv.set_thinking(Some(level)).await?;
+                    }
+                }
+                let c = conv.choices().await?;
+                Ok((
+                    format!(
+                        "Model: {}\nEffort: {} ✓",
+                        label_of(&c, c.current_model.as_deref()),
+                        level_label(c.current_level)
+                    ),
+                    None,
+                ))
+            }
+            _ => Err(anyhow::anyhow!("unknown button")),
+        }
+    }
+    .await;
+    match result {
+        Ok((text, kb)) => {
+            if let Err(e) = api.edit_markup(chat, message, &text, kb.as_ref()).await {
+                log!("telegram: updating the picker failed: {e}");
+            }
+            None
+        }
+        Err(e) => Some(format!("{e:#}")),
     }
 }
 
@@ -415,7 +626,7 @@ async fn worker(
     chat: i64,
     thread: Option<i64>,
     username: String,
-    mut inbox: mpsc::UnboundedReceiver<String>,
+    mut inbox: mpsc::UnboundedReceiver<Inbound>,
 ) {
     let (tx, mut events) = mpsc::unbounded_channel();
     let mut conv = match Conversation::open(
@@ -439,13 +650,22 @@ async fn worker(
     };
     let idle = Duration::from_secs(ctx.cfg.idle_minutes * 60);
     let mut view: Option<TurnView> = None;
+    let mut picker = Picker::default();
     let mut tick = tokio::time::interval(Duration::from_millis(500));
     let mut last_idle_check = Instant::now();
 
     loop {
         tokio::select! {
             msg = inbox.recv() => {
-                let Some(text) = msg else { break };
+                let text = match msg {
+                    None => break,
+                    Some(Inbound::Text(t)) => t,
+                    Some(Inbound::Button { query, message, data }) => {
+                        let toast = press(&mut conv, &mut picker, &api, chat, message, &data).await;
+                        api.answer_callback(&query, toast.as_deref()).await;
+                        continue;
+                    }
+                };
                 match commands::parse(&text, Some(&username)) {
                     Input::Text(t) if t.trim().is_empty() => {}
                     Input::Text(t) => {
@@ -476,6 +696,25 @@ async fn worker(
                         let _ = api.send_message(chat, thread, &format!("{} ({})\n\n{}", agent.name, agent.runtime.as_str(), commands::help_text())).await;
                     }
                     Input::Invalid(m) => { let _ = api.send_message(chat, thread, &m).await; }
+                    Input::ModelMenu | Input::ThinkingMenu => {
+                        let model = matches!(commands::parse(&text, Some(&username)), Input::ModelMenu);
+                        match conv.choices().await {
+                            Ok(c) => {
+                                let (t, kb) = if model { picker.model_menu(&c) } else { Picker::level_menu(&c, "") };
+                                if let Err(e) = api.send_markup(chat, thread, &t, &kb).await {
+                                    log!("telegram {}: sending the picker failed: {e}", agent.id);
+                                }
+                            }
+                            Err(e) => { let _ = api.send_message(chat, thread, &format!("⚠️ {e:#}")).await; }
+                        }
+                    }
+                    Input::ThinkingDefault => {
+                        let r = match conv.set_thinking(None).await {
+                            Ok(()) => "Effort set to default.".to_owned(),
+                            Err(e) => format!("⚠️ {e:#}"),
+                        };
+                        let _ = api.send_message(chat, thread, &r).await;
+                    }
                     Input::Command(cmd) => {
                         let quiet = matches!(cmd, Command::Stop) && conv.is_busy();
                         let starts_turn = matches!(cmd, Command::Compact { .. });

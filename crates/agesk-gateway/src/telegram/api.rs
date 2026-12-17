@@ -134,6 +134,52 @@ impl Api {
         }
     }
 
+    /// A message with an inline keyboard.
+    pub async fn send_markup(
+        &self,
+        chat: i64,
+        thread: Option<i64>,
+        text: &str,
+        markup: &Value,
+    ) -> Result<i64, ApiError> {
+        let mut body = json!({"chat_id": chat, "text": text, "reply_markup": markup});
+        if let Some(t) = thread {
+            body["message_thread_id"] = t.into();
+        }
+        let r = self.call_retry("sendMessage", &body).await?;
+        Ok(r["message_id"].as_i64().unwrap_or_default())
+    }
+
+    /// Replaces a message's text and keyboard (`None` removes the keyboard).
+    pub async fn edit_markup(
+        &self,
+        chat: i64,
+        message: i64,
+        text: &str,
+        markup: Option<&Value>,
+    ) -> Result<(), ApiError> {
+        let body = json!({
+            "chat_id": chat,
+            "message_id": message,
+            "text": text,
+            "reply_markup": markup.cloned().unwrap_or_else(|| json!({"inline_keyboard": []})),
+        });
+        match self.call_retry("editMessageText", &body).await {
+            Ok(_) => Ok(()),
+            Err(ApiError::Api(400, d)) if d.contains("not modified") => Ok(()),
+            Err(e) => Err(e),
+        }
+    }
+
+    /// Stops the button's spinner, with an optional toast.
+    pub async fn answer_callback(&self, query: &str, text: Option<&str>) {
+        let mut body = json!({"callback_query_id": query});
+        if let Some(t) = text {
+            body["text"] = t.into();
+        }
+        let _ = self.call("answerCallbackQuery", &body).await;
+    }
+
     pub async fn typing(&self, chat: i64, thread: Option<i64>) {
         let mut body = json!({"chat_id": chat, "action": "typing"});
         if let Some(t) = thread {

@@ -71,6 +71,10 @@ pub enum Source {
 pub struct ClaudeConfig {
     pub permission_mode: String,
     pub allowed_tools: Vec<String>,
+    /// `/model` choices (`id`, label), from agesk's model catalog.
+    pub models: Vec<(String, String)>,
+    /// Effort levels `claude --effort` takes.
+    pub levels: Vec<agesk_protocol::ThinkingLevel>,
 }
 
 #[derive(Clone, Debug)]
@@ -228,5 +232,7 @@ fn claude_config(f: ClaudeFile) -> Result<ClaudeConfig> {
     Ok(ClaudeConfig {
         permission_mode: mode,
         allowed_tools: f.allowed_tools,
+        models: Vec::new(),
+        levels: Vec::new(),
     })
 }

@@ -2,9 +2,9 @@
 //! commands. Used by the terminal chat and by every channel.
 
 use crate::config::Config;
-use crate::runner::{AgentSpec, AnyRunner, Events, Runner, SessionRef, thinking_name};
+use crate::runner::{AgentSpec, AnyRunner, Choices, Events, Runner, SessionRef, thinking_name};
 use crate::store::{SessionRow, Store, now};
-use agesk_protocol::Command;
+use agesk_protocol::{Command, RuntimeKind, ThinkingLevel};
 use anyhow::Result;
 use std::time::{Duration, Instant};
 
@@ -68,6 +68,7 @@ impl Conversation {
             last_active: Instant::now(),
         };
         conv.record(None).await?;
+        conv.restore_choices().await;
         Ok(conv)
     }
 
@@ -166,11 +167,12 @@ impl Conversation {
                 }
             }
             Command::SetModel { model } => {
-                self.runner.set_model(&model).await?;
-                Reply::Text(format!("Model set to {}.", model.trim()))
+                let m = model.trim();
+                self.set_model((m != "default").then_some(m)).await?;
+                Reply::Text(format!("Model set to {m}."))
             }
             Command::SetThinking { level } => {
-                self.runner.set_thinking(level).await?;
+                self.set_thinking(Some(level)).await?;
                 Reply::Text(format!("Thinking set to {}.", thinking_name(level)))
             }
             Command::Status => {
@@ -215,6 +217,59 @@ impl Conversation {
             }
             Command::Unknown => Reply::Text("Unknown command.".into()),
         })
+    }
+
+    /// What `/model` and `/thinking` offer.
+    pub async fn choices(&mut self) -> Result<Choices> {
+        self.last_active = Instant::now();
+        self.runner.choices().await
+    }
+
+    /// `value` from [`Choices::models`]; `None` = the runtime default.
+    pub async fn set_model(&mut self, value: Option<&str>) -> Result<()> {
+        self.last_active = Instant::now();
+        self.runner.set_model(value.unwrap_or("default")).await?;
+        self.remember("model", value.unwrap_or("")).await;
+        Ok(())
+    }
+
+    pub async fn set_thinking(&mut self, level: Option<ThinkingLevel>) -> Result<()> {
+        self.last_active = Instant::now();
+        self.runner.set_thinking(level).await?;
+        self.remember("effort", level.map(thinking_name).unwrap_or(""))
+            .await;
+        Ok(())
+    }
+
+    /// Claude's `/model` and `/thinking` choices live in the gateway (Pi keeps them in
+    /// its session), so they are stored per conversation and agent.
+    fn choice_key(&self, what: &str) -> String {
+        format!("choice:{what}:{}:{}", self.agent.id, self.key)
+    }
+
+    async fn remember(&self, what: &str, value: &str) {
+        if self.agent.runtime != RuntimeKind::ClaudeCode {
+            return;
+        }
+        if let Err(e) = self.store.set(&self.choice_key(what), value).await {
+            crate::log!("database: {e:#}");
+        }
+    }
+
+    async fn restore_choices(&mut self) {
+        if self.agent.runtime != RuntimeKind::ClaudeCode {
+            return;
+        }
+        if let Ok(Some(m)) = self.store.get(&self.choice_key("model")).await
+            && !m.is_empty()
+        {
+            let _ = self.runner.set_model(&m).await;
+        }
+        if let Ok(Some(e)) = self.store.get(&self.choice_key("effort")).await
+            && let Some(level) = crate::runner::parse_thinking(&e)
+        {
+            let _ = self.runner.set_thinking(Some(level)).await;
+        }
     }
 
     async fn list_sessions(&self) -> Result<String> {

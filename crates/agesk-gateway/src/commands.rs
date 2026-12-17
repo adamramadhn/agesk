@@ -10,11 +10,8 @@ pub const COMMANDS: &[(&str, &str)] = &[
     ("switch", "Continue another session: /switch <number>"),
     ("compact", "Compact the context: /compact [instructions]"),
     ("stop", "Stop the running turn"),
-    ("model", "Change the model: /model <id> or /model default"),
-    (
-        "thinking",
-        "Set thinking: /thinking off|minimal|low|medium|high|xhigh|max",
-    ),
+    ("model", "Choose the model and effort"),
+    ("thinking", "Choose the thinking/effort level"),
     ("status", "Show agent, model and session"),
 ];
 
@@ -22,6 +19,12 @@ pub enum Input {
     Text(String),
     Command(Command),
     Help,
+    /// `/model` alone: offer the models (then the levels).
+    ModelMenu,
+    /// `/thinking` alone: offer the levels.
+    ThinkingMenu,
+    /// `/thinking default`: back to the runtime's default (Claude).
+    ThinkingDefault,
     /// A slash command that is unknown or has bad arguments: the message to show.
     Invalid(String),
 }
@@ -71,15 +74,17 @@ pub fn parse(text: &str, bot: Option<&str>) -> Input {
         "stop" | "abort" => Command::Stop,
         "model" => {
             if args.is_empty() {
-                return Input::Invalid(
-                    "usage: /model <id>, /model <provider>/<id> or /model default".into(),
-                );
+                return Input::ModelMenu;
             }
             Command::SetModel {
                 model: args.to_owned(),
             }
         }
-        "thinking" => match parse_thinking(args) {
+        "thinking" | "effort" if args.is_empty() => return Input::ThinkingMenu,
+        "thinking" | "effort" if args.eq_ignore_ascii_case("default") => {
+            return Input::ThinkingDefault;
+        }
+        "thinking" | "effort" => match parse_thinking(args) {
             Some(level) => Command::SetThinking { level },
             None => {
                 return Input::Invalid(

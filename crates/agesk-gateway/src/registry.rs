@@ -2,7 +2,7 @@
 //! its read methods, always on the blocking pool (the service does blocking disk IO).
 
 use crate::config::{Config, default_env_file};
-use agesk_protocol::{AgentDetail, AgentId, AgentSummary};
+use agesk_protocol::{AgentDetail, AgentId, AgentSummary, RuntimeKind, ThinkingLevel};
 use agesk_service::{AgeskService, LocalService, expand_home};
 use anyhow::{Context, Result, anyhow};
 use std::path::PathBuf;
@@ -56,6 +56,32 @@ impl Registry {
         tokio::task::spawn_blocking(move || s.get_agent(&id))
             .await?
             .map_err(|e| anyhow!("{e}"))
+    }
+
+    /// Claude Code's `/model` choices and effort levels, from agesk's model catalog
+    /// (`models.toml`; the service writes the default file on first use).
+    pub async fn claude_catalog(&self) -> Result<(Vec<(String, String)>, Vec<ThinkingLevel>)> {
+        let s = self.svc.clone();
+        let cat = tokio::task::spawn_blocking(move || s.model_catalog(RuntimeKind::ClaudeCode))
+            .await?
+            .map_err(|e| anyhow!("{e}"))?;
+        let models = cat
+            .providers
+            .iter()
+            .flat_map(|p| p.models.iter().map(|m| (m.id.clone(), m.label.clone())))
+            .collect();
+        Ok((models, cat.thinking))
+    }
+
+    /// Fills `cfg.claude`'s choices; an unreadable catalog leaves them empty (logged).
+    pub async fn fill_claude_choices(&self, cfg: &mut Config) {
+        match self.claude_catalog().await {
+            Ok((models, levels)) => {
+                cfg.claude.models = models;
+                cfg.claude.levels = levels;
+            }
+            Err(e) => crate::log!("model catalog: {e:#}"),
+        }
     }
 
     /// The agent named on the command line (`AgentId` syntax checked first).
