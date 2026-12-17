@@ -9,6 +9,7 @@ Urutan kasar. Semua tipe yang dibutuhkan lintas proses sudah ada di `agesk-proto
 - Status `keychain:` dari keberadaan item di Keychain Mac ini.
 - Edit `name`/`model`/`workdir` manifest dari UI (tombol **Edit…** di header agent).
 - Model picker (provider/model + thinking per runtime) dari `models.toml` yang bisa diedit, plus `models.json` Pi.
+- Open in Terminal: menjalankan `claude`/`pi` di folder agent dengan model dari manifest.
 - Snapshot state service (pembaca tidak diblokir rescan/tulis).
 - Tab Files memberi tahu bila daftar terpotong (batas 400 entri).
 - Ukuran window awal dari `nsh.json` `"window"` (1240×800, minimal 900×560) dan posisi terakhir dipulihkan.

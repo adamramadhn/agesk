@@ -16,7 +16,7 @@ use agesk_core::roots::{Root, Roots};
 use agesk_core::scan::{Discovered, ScanConfig, scan, slugify};
 use agesk_core::secret_policy::{is_secret_path, sensitivity, viewable_format};
 use agesk_core::skill::{self, SkillDir};
-use agesk_core::{envfile, keychain, lockfile, models, redact, validate};
+use agesk_core::{envfile, keychain, launch, lockfile, models, redact, validate};
 use agesk_protocol::*;
 use std::collections::BTreeSet;
 use std::fs;
@@ -1233,6 +1233,45 @@ impl AgeskService for LocalService {
         let rev = st.writer.write_text(&file, &new_text, &expected_rev)?;
         self.refresh(&st)?;
         Ok(rev)
+    }
+
+    fn prepare_launch(&self, id: &AgentId) -> Result<LaunchScript, AgeskError> {
+        let st = self.snapshot();
+        let d = st.agent(id)?;
+        let model = d.manifest.as_ref().and_then(|m| m.model.as_ref());
+        let cwd = d.path.join(d.workdir());
+        let command = launch::command(d.runtime, model, &cwd).ok_or_else(|| {
+            AgeskError::Unsupported {
+                what: format!(
+                    "starting a {} agent (only Claude Code and Pi agents can be opened in a terminal)",
+                    d.runtime.as_str()
+                ),
+            }
+        })?;
+        if !cwd.is_dir() {
+            return Err(AgeskError::Io {
+                path: cwd,
+                cause: "the agent's workdir does not exist".into(),
+            });
+        }
+        // agesk's own throwaway file in its data folder: rewritten on each launch, so no
+        // backup in history/.
+        let dir = st.writer.roots.data_dir().join("launch");
+        fs::create_dir_all(&dir).map_err(|e| io_err(&dir, e))?;
+        let path = dir.join(format!("{id}.command"));
+        let name = d.name.replace(['\n', '\r'], " ");
+        fs::write(&path, launch::script(&name, &command)).map_err(|e| io_err(&path, e))?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(&path, fs::Permissions::from_mode(0o755))
+                .map_err(|e| io_err(&path, e))?;
+        }
+        Ok(LaunchScript {
+            shell_line: launch::shell_line(&command),
+            command,
+            script: path,
+        })
     }
 
     fn read_config(&self, id: &AgentId, file: &ConfigFileId) -> Result<RedactedDoc, AgeskError> {

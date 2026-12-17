@@ -51,6 +51,7 @@ Keputusan yang masih berlaku, dikumpulkan dari brief dan log milestone (keduanya
 ## UI
 
 - Form (New agent, Adopt, Edit agent, New skill) tampil di panel detail, bukan overlay.
+- **Open in Terminal**: service menyusun perintah (`agesk_core::launch`, flag dicocokkan dengan `claude --help` dan `pi --help`) dan menulis `<data_dir>/launch/<id>.command`; app membukanya dengan `open`, jadi jalan di aplikasi terminal default pengguna tanpa izin Automation. Semua argumen di-quote untuk shell; nama agent hanya muncul di komentar dan banner yang di-quote. Skrip ini file sementara milik agesk, jadi tidak di-backup ke `history/`. `model` di manifest hanya terpakai lewat jalur ini (runtime sendiri tidak membaca `agent.toml`).
 - **UI menjelaskan dirinya sendiri.** Setiap tombol atau fitur yang tidak tersedia disertai alasannya, di tempat yang sama, beserta satu aksi untuk mengubahnya (misalnya "Change in Settings"). Badge punya tooltip berisi arti statusnya. Mode baca-saja saat pertama dibuka diumumkan lewat banner. Notifikasi berhasil hilang sendiri setelah 6 detik; pesan error tetap sampai ditutup. Bahasa UI: Inggris.
 - Riwayat persona: daftar backup dan diff baris terhadap teks di editor. **Load into Editor** memuat versi lama sebagai draft; disk baru berubah setelah ⌘S, yang juga mem-backup teks yang diganti (jadi restore bisa dibatalkan).
 - Edit agent: `name`, `workdir` (relatif, tanpa `..`), dan `model` (provider, id, thinking).

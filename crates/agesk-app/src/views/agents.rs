@@ -196,7 +196,24 @@ fn header(ui: Ui, s: &AgentSummary) -> impl IntoElement {
         ManifestStorage::Registry => "manifest in agesk's registry",
         ManifestStorage::Ephemeral => "no manifest yet",
     };
-    let mut actions = row().child(btn("Reveal in Finder", move || {
+    let mut actions = row().flex_wrap();
+    if s.runtime != RuntimeKind::Generic {
+        let (lid, cli) = (
+            s.id.clone(),
+            match s.runtime {
+                RuntimeKind::Pi => "pi",
+                _ => "claude",
+            },
+        );
+        actions = actions.child(
+            view()
+                .tooltip(tip(format!(
+                    "Opens your terminal app in this agent's folder and runs `{cli}` with the model and thinking level from Edit…. Close the agent and the window stays open."
+                )))
+                .child(primary_btn("Open in Terminal", move || open_terminal(ui, lid.clone()))),
+        );
+    }
+    actions = actions.child(btn("Reveal in Finder", move || {
         let p = path.clone();
         spawn(async move {
             if let Err(e) = reveal_path(p).await {
@@ -224,11 +241,10 @@ fn header(ui: Ui, s: &AgentSummary) -> impl IntoElement {
         .border_color(move || theme().border)
         .child(
             row()
+                .flex_wrap()
                 .child(title(s.name.clone()))
                 .child(badge(s.runtime.as_str(), Tone::Info))
-                .child(agent_badges(s))
-                .child(view().flex_1())
-                .child(actions),
+                .child(agent_badges(s)),
         )
         .child(muted(format!(
             "{} · {} · id {}",
@@ -237,6 +253,9 @@ fn header(ui: Ui, s: &AgentSummary) -> impl IntoElement {
             s.id
         )))
         .children(access_notes(ui, s))
+        // The actions on their own row, so a narrow pane wraps them instead of pushing
+        // them out of view.
+        .child(actions)
         .children(issues.into_iter().map(|i| {
             let tone = if i.severity == Severity::Error {
                 Tone::Error
@@ -257,6 +276,37 @@ fn header(ui: Ui, s: &AgentSummary) -> impl IntoElement {
                     None => i.message.clone(),
                 }))
         }))
+}
+
+/// Starts the agent's runtime in the user's terminal app (the `.command` script the
+/// service writes, opened like a double-click in Finder).
+fn open_terminal(ui: Ui, id: AgentId) {
+    ui.call(
+        move |s| {
+            let launch = s.prepare_launch(&id)?;
+            let status = std::process::Command::new("/usr/bin/open")
+                .arg(&launch.script)
+                .status()
+                .map_err(|e| AgeskError::Io {
+                    path: launch.script.clone(),
+                    cause: e.to_string(),
+                })?;
+            if !status.success() {
+                return Err(AgeskError::Io {
+                    path: launch.script.clone(),
+                    cause: format!("`open` failed ({status})"),
+                });
+            }
+            Ok(launch)
+        },
+        move |launch| {
+            ui.tell(format!(
+                "Opened in your terminal: {} (in {})",
+                launch.shell_line,
+                launch.command.cwd.display()
+            ))
+        },
+    );
 }
 
 /// What the user can do with this agent, when something holds them back.

@@ -15,6 +15,7 @@ MVP ini hanya mengelola file dan konfigurasi: belum menjalankan agent dan belum 
   - **Config**: config runtime (`settings.json`, `models.json`, …) yang sudah diredaksi.
 - **Skill Library** (default `~/.agents/skills`): buat dari template, validasi frontmatter, edit `SKILL.md`, hapus (ke trash agesk), "used by". Skill yang tercatat di `.skill-lock.json` milik CLI `skills` hanya bisa di-link.
 - **New agent** (`⌘N`), **Adopt** (manifest `agent.toml` di folder, atau di registry agesk untuk folder global), **Edit…** (nama, workdir, model, thinking; komentar di manifest tetap utuh), **Settings**.
+- **Open in Terminal** (header agent Claude Code/Pi): membuka aplikasi terminal default di folder agent dan menjalankan `claude` atau `pi` dengan model dan level thinking dari manifest (`--model`/`--effort` untuk Claude Code; `--provider`/`--model`/`--thinking` untuk Pi). Inilah cara bicara dengan agent sampai `agesk-gateway` ada.
 - **Model picker** (wizard dan Edit…): daftar model per provider dengan pencarian, level thinking yang didukung runtime terpilih, opsi *Default* dan *Custom id*. Daftarnya diambil dari `models.toml` di folder data (bisa diedit) dan, untuk Pi, dari `~/.pi/agent/models.json` (hanya nama provider dan model).
 - **Perubahan dari luar** (agent menulis persona-nya sendiri, CLI `skills`, editor lain) terdeteksi otomatis lewat FSEvents: daftar dipindai ulang, dan file yang terbuka di-reload bila tidak ada perubahan yang belum disimpan. Log sesi runtime (`~/.claude/projects`, `sessions/`, …) diabaikan.
 - Menu: `⌘N` agent baru, `⌘S` simpan, `⌘F` cari, `⌘R` rescan.
@@ -65,6 +66,7 @@ Folder data agesk adalah `data_dir()` milik nsh untuk app id `dev.agesk.app`: `~
 | Isi | Untuk |
 |---|---|
 | `settings.toml` | Root, library, file env gateway, jumlah backup, editor eksternal |
+| `launch/<id>.command` | Skrip yang dibuka Open in Terminal; ditulis ulang setiap kali, aman dihapus. |
 | `models.toml` | Katalog model picker: provider, model, dan level thinking per runtime. Dibuat dengan isi default saat picker pertama kali dibuka; hapus untuk kembali ke default. |
 | `agents/<id>.toml` | Manifest mode registry (agent global) |
 | `history/<hash>/<waktu>-<urutan>-<nama>` | Versi lama setiap file yang ditimpa agesk (persona, `SKILL.md`, manifest), plus `path.txt` berisi path aslinya. Default 20 versi per file. |

@@ -70,6 +70,10 @@ pub trait AgeskService: Send + Sync {
         edit: AgentEdit,
         expected_rev: Rev,
     ) -> Result<Rev, AgeskError>;
+    /// Writes a script that starts the agent's runtime (`claude`, `pi`) in its folder with
+    /// the manifest's model, for the user's terminal app to open. Unsupported for
+    /// runtimes agesk cannot start.
+    fn prepare_launch(&self, id: &AgentId) -> Result<LaunchScript, AgeskError>;
     /// A runtime config file of the agent, redacted.
     fn read_config(&self, id: &AgentId, file: &ConfigFileId) -> Result<RedactedDoc, AgeskError>;
     fn persona_templates(&self) -> Vec<PersonaTemplate>;

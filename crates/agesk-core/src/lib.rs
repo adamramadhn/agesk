@@ -10,6 +10,7 @@ pub mod envfile;
 pub mod fsops;
 pub mod hash;
 pub mod keychain;
+pub mod launch;
 pub mod lockfile;
 pub mod manifest;
 pub mod models;

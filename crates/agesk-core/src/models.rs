@@ -44,7 +44,7 @@ models = [
 
 [thinking]
 claude-code = ["low", "medium", "high", "xhigh", "max"]
-pi = ["off", "minimal", "low", "medium", "high", "xhigh"]
+pi = ["off", "minimal", "low", "medium", "high", "xhigh", "max"]
 "#;
 
 const ALL_LEVELS: [ThinkingLevel; 7] = [

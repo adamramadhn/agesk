@@ -422,6 +422,25 @@ pub struct PersonaTemplate {
     pub text: String,
 }
 
+/// The command that starts an agent's runtime in its folder.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LaunchCommand {
+    /// The runtime's working folder: the agent's folder plus its workdir.
+    pub cwd: PathBuf,
+    pub program: String,
+    pub args: Vec<String>,
+}
+
+/// A prepared launch: the command, and a script the user's terminal app can open.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LaunchScript {
+    pub command: LaunchCommand,
+    /// The command as one shell line, for display.
+    pub shell_line: String,
+    /// `<data_dir>/launch/<id>.command`, executable.
+    pub script: PathBuf,
+}
+
 /// One model of the model picker.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ModelChoice {
