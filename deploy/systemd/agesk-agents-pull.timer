@@ -1,0 +1,11 @@
+# /etc/systemd/system/agesk-agents-pull.timer
+[Unit]
+Description=Pull the agesk agents repo every 2 minutes
+
+[Timer]
+OnBootSec=1min
+OnUnitActiveSec=2min
+RandomizedDelaySec=15s
+
+[Install]
+WantedBy=timers.target

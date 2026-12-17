@@ -1,0 +1,10 @@
+# /etc/systemd/system/agesk-agents-pull.service
+# Pulls the agents repo (as agesk) and reloads the gateway when it changed.
+[Unit]
+Description=Pull the agesk agents repo
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/lib/agesk/agents-pull.sh

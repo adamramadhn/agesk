@@ -73,7 +73,7 @@ Crate baru `crates/agesk-gateway` (binary, boleh tokio; tiga crate non-UI tetap 
 | **G2. Runner** ✅ | `PiRunner` dan `ClaudeRunner`, mode `chat` di terminal, timeout dan penutupan proses. | Chat dengan agent Pi dan Claude lewat SSH, streaming, `/new`, `/stop`. |
 | **G3. Sesi** ✅ | SQLite, resume setelah gateway restart, `/sessions`, `/switch`, idempotensi. | Restart gateway, percakapan lanjut. |
 | **G4. Telegram** ✅ | Polling per bot, allowlist, streaming edit, slash command, penanganan 409 (pi-gateway). | Chat dengan agent dari HP lewat bot Telegram. |
-| **G5. Deploy** | Unit systemd (user `agesk`, restart otomatis), timer `git pull`, `docs/DEPLOY_VPS.md`, binary rilis (`x86_64`/`aarch64` Linux) dari CI. | Gateway hidup terus setelah reboot VPS. |
+| **G5. Deploy** (file siap: [`DEPLOY_VPS.md`](DEPLOY_VPS.md)) | Unit systemd (user `agesk`, restart otomatis), timer `git pull`, `docs/DEPLOY_VPS.md`, binary rilis (`x86_64`/`aarch64` Linux) dari CI. | Gateway hidup terus setelah reboot VPS. |
 | **G6. Nanti** | `NativeChannel` (WebSocket lewat `tailscale serve`), endpoint admin, `RemoteService` di agesk.app, `agesk-chat`. | — |
 
 Test: sesuai aturan proyek, test baru hanya dibuat bila diminta. Verifikasi tiap fase dilakukan manual (`check`, `chat`, bot sungguhan) plus clippy/fmt/check-deps.
@@ -88,5 +88,5 @@ Test: sesuai aturan proyek, test baru hanya dibuat bila diminta. Verifikasi tiap
 ## Keputusan terbuka
 
 1. **Mode izin Claude Code di VPS**: `--permission-mode acceptEdits` dengan daftar `--allowedTools` per agent (disarankan), atau `bypassPermissions` (bebas penuh, hanya aman di user/VM terisolasi).
-2. Arsitektur CPU VPS (`x86_64` atau `aarch64`) dan distro, untuk binary rilis dan unit systemd.
+2. ~~Arsitektur CPU VPS~~: `aarch64`, Ubuntu 26.04. Binary rilis dibangun untuk `aarch64` dan `x86_64`.
 3. Nama repo agent dan apakah repo itu privat di GitHub (disarankan privat; persona bisa berisi info pribadi).

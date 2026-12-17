@@ -1,0 +1,33 @@
+# /etc/systemd/system/agesk-gateway.service
+# agesk-gateway as the dedicated user `agesk` (not root). See docs/DEPLOY_VPS.md.
+[Unit]
+Description=agesk-gateway (agents behind Telegram)
+Documentation=https://github.com/adamramadhn/agesk/blob/main/docs/GATEWAY.md
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=agesk
+Group=agesk
+WorkingDirectory=/home/agesk
+Environment=HOME=/home/agesk
+# claude (npm global) is in /usr/bin; pi for this user in ~/.local/bin.
+Environment=PATH=/home/agesk/.local/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=/usr/local/bin/agesk-gateway run
+# SIGHUP reloads agents and bindings (used by agesk-agents-pull after a git pull).
+ExecReload=/bin/kill -HUP $MAINPID
+# SIGTERM to the gateway only: it closes its runtime processes itself.
+KillMode=mixed
+TimeoutStopSec=45
+Restart=on-failure
+RestartSec=10
+# Room next to t3code; agents run claude/pi and their tools inside this cgroup.
+MemoryHigh=3G
+MemoryMax=4G
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=full
+
+[Install]
+WantedBy=multi-user.target

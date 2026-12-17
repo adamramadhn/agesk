@@ -24,7 +24,7 @@ use anyhow::{Result, bail};
 use std::path::PathBuf;
 
 const USAGE: &str = "\
-usage: agesk-gateway [--config <gateway.toml>] <command>
+usage: agesk-gateway [--config <gateway.toml>] <command>   (--version, --help)
 
 commands:
   run              serve every agent with an enabled Telegram binding
@@ -57,6 +57,10 @@ async fn real_main() -> Result<()> {
                 Some(p) => config = Some(PathBuf::from(p)),
                 None => bail!("--config needs a path"),
             },
+            "-V" | "--version" | "version" => {
+                println!("agesk-gateway {}", env!("CARGO_PKG_VERSION"));
+                return Ok(());
+            }
             "-h" | "--help" | "help" => {
                 println!("{USAGE}");
                 return Ok(());

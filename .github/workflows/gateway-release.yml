@@ -1,0 +1,62 @@
+name: gateway-release
+
+# Linux binaries of agesk-gateway, built natively (x86_64 and aarch64 runners).
+# A tag `gateway-v*` publishes them as a GitHub release; a manual run keeps them as
+# workflow artifacts only.
+on:
+  push:
+    tags: ["gateway-v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            arch: x86_64
+          - runner: ubuntu-24.04-arm
+            arch: aarch64
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: gateway-${{ matrix.arch }}
+      - run: cargo build --release --locked -p agesk-gateway
+      - name: Package
+        run: |
+          name=agesk-gateway-${{ matrix.arch }}-linux
+          mkdir -p dist/$name
+          cp target/release/agesk-gateway dist/$name/
+          cp crates/agesk-gateway/gateway.example.toml dist/$name/
+          cp -r deploy dist/$name/
+          ./target/release/agesk-gateway --version
+          tar -C dist -czf dist/$name.tar.gz $name
+          (cd dist && sha256sum $name.tar.gz > $name.tar.gz.sha256)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: agesk-gateway-${{ matrix.arch }}-linux
+          path: dist/*.tar.gz*
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/gateway-v')
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/* \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "agesk-gateway ${GITHUB_REF_NAME#gateway-v}" \
+            --notes "Linux binaries of agesk-gateway. Install: docs/DEPLOY_VPS.md."
