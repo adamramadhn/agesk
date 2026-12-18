@@ -1,8 +1,18 @@
 # agesk
 
-Aplikasi desktop macOS dalam Rust murni (dengan [Native Shell](https://nsh.dev) 0.10.0) untuk mengelola agent AI **Claude Code** dan **Pi**: persona, skill, file konteks, dan *channel binding* (Telegram, aplikasi chat sendiri).
+Perangkat dalam Rust untuk mengelola dan menjalankan agent AI **Claude Code** dan **Pi**. Repo ini berisi dua program:
 
-MVP ini hanya mengelola file dan konfigurasi: belum menjalankan agent dan belum ada chat. Arsitekturnya sudah disiapkan untuk `agesk-gateway` dan `agesk-chat` (lihat [`docs/ROADMAP.md`](docs/ROADMAP.md)).
+| Program | Fungsi | Platform | Cara mendapatkan |
+|---|---|---|---|
+| **agesk** (app) | Mengelola persona, skill, file konteks, dan *channel binding* (Telegram, Native). Dibuat dengan [Native Shell](https://nsh.dev) 0.10.0. | macOS 14+, Apple Silicon | Build dari source ([Instalasi app](#instalasi-app)) |
+| **agesk-gateway** | Menjalankan agent di balik bot Telegram, plus mode chat di terminal. | Linux (x86_64, aarch64), macOS | [Binary rilis](https://github.com/adamramadhn/agesk/releases) untuk Linux, atau build dari source ([Gateway](#agesk-gateway)) |
+
+Keduanya membaca folder agent yang sama (`agent.toml`, persona, skill), jadi bisa dipakai sendiri-sendiri atau bersama: kelola agent di Mac dengan app, jalankan di VPS dengan gateway. `agesk-chat` dan GUI jarak jauh masih rencana (lihat [`docs/ROADMAP.md`](docs/ROADMAP.md)).
+
+## Prasyarat
+
+- CLI runtime yang dipakai agent sudah terpasang dan login: [`claude`](https://docs.anthropic.com/en/docs/claude-code) (OAuth atau API key) dan/atau `pi` (dengan provider model yang sudah dikonfigurasi). agesk dan gateway tidak menyimpan API key model; keduanya memakai login runtime yang sudah ada.
+- Untuk Telegram: satu bot dari BotFather per agent.
 
 ## Fitur
 
@@ -15,14 +25,14 @@ MVP ini hanya mengelola file dan konfigurasi: belum menjalankan agent dan belum 
   - **Config**: config runtime (`settings.json`, `models.json`, …) yang sudah diredaksi.
 - **Skill Library** (default `~/.agents/skills`): buat dari template, validasi frontmatter, edit `SKILL.md`, hapus (ke trash agesk), "used by". Skill yang tercatat di `.skill-lock.json` milik CLI `skills` hanya bisa di-link.
 - **New agent** (`⌘N`), **Adopt** (manifest `agent.toml` di folder, atau di registry agesk untuk folder global), **Edit…** (nama, workdir, model, thinking; komentar di manifest tetap utuh), **Settings**.
-- **Open in Terminal** (header agent Claude Code/Pi): membuka aplikasi terminal default di folder agent dan menjalankan `claude` atau `pi` dengan model dan level thinking dari manifest (`--model`/`--effort` untuk Claude Code; `--provider`/`--model`/`--thinking` untuk Pi). Inilah cara bicara dengan agent sampai `agesk-gateway` ada.
+- **Open in Terminal** (header agent Claude Code/Pi): membuka aplikasi terminal default di folder agent dan menjalankan `claude` atau `pi` dengan model dan level thinking dari manifest (`--model`/`--effort` untuk Claude Code; `--provider`/`--model`/`--thinking` untuk Pi). Untuk chat lewat Telegram atau terminal tanpa membuka sesi interaktif, pakai [`agesk-gateway`](#agesk-gateway).
 - **Model picker** (wizard dan Edit…): daftar model per provider dengan pencarian, level thinking yang didukung runtime terpilih, opsi *Default* dan *Custom id*. Daftarnya diambil dari `models.toml` di folder data (bisa diedit) dan, untuk Pi, dari `~/.pi/agent/models.json` (hanya nama provider dan model).
 - **Perubahan dari luar** (agent menulis persona-nya sendiri, CLI `skills`, editor lain) terdeteksi otomatis lewat FSEvents: daftar dipindai ulang, dan file yang terbuka di-reload bila tidak ada perubahan yang belum disimpan. Log sesi runtime (`~/.claude/projects`, `sessions/`, …) diabaikan.
 - Menu: `⌘N` agent baru, `⌘S` simpan, `⌘F` cari, `⌘R` rescan.
 
-## Instalasi
+## Instalasi app
 
-Butuh macOS 14+ di Apple Silicon.
+Butuh macOS 14+ di Apple Silicon. Belum ada `.app` siap unduh; app dibangun dari source.
 
 ### Dari source
 
@@ -39,6 +49,34 @@ Butuh macOS 14+ di Apple Silicon.
 3. Pindahkan `agesk.app` ke `/Applications`, atau jalankan langsung dari `.nsh/out/`.
 
 Untuk pengembangan: `nsh run --target macos` (window dengan hot reload), atau `cargo run -p agesk-app`.
+
+Tanda tangan ad hoc hanya berlaku di Mac yang membangunnya. Kalau `agesk.app` disalin ke Mac lain, Gatekeeper akan memblokirnya; bangun ulang di Mac tersebut, atau hapus atribut karantina dengan `xattr -dr com.apple.quarantine agesk.app` bila Anda memercayai sumbernya.
+
+## agesk-gateway
+
+Gateway menjalankan agent (Pi lewat `pi --mode rpc`, Claude Code lewat `claude -p` stream-json) dan melayaninya di Telegram atau di terminal. Panduan lengkap: [`docs/GATEWAY.md`](docs/GATEWAY.md). Deploy ke VPS dengan systemd: [`docs/DEPLOY_VPS.md`](docs/DEPLOY_VPS.md).
+
+### Memasang
+
+- **Linux**: unduh `agesk-gateway-<arch>-linux.tar.gz` dari [Releases](https://github.com/adamramadhn/agesk/releases), cek dengan file `.sha256`, lalu salin binary-nya ke `/usr/local/bin/`. Arsipnya juga berisi `gateway.example.toml`.
+- **Dari source** (Linux atau macOS, cukup Rust; nsh tidak dibutuhkan):
+  ```sh
+  cargo build --release -p agesk-gateway   # target/release/agesk-gateway
+  ```
+
+### Memakai
+
+1. Tulis config `~/.config/agesk-gateway/gateway.toml` (contoh: [`crates/agesk-gateway/gateway.example.toml`](crates/agesk-gateway/gateway.example.toml)) dengan root folder agent Anda. Di Mac, tanpa file ini gateway membaca settings app agesk secara read-only.
+2. Simpan token bot di `~/.config/agesk-gateway/env` (`TELEGRAM_BOT_TOKEN_<AGENT>=...`), lalu `chmod 600`. Manifest agent merujuknya sebagai `env:TELEGRAM_BOT_TOKEN_<AGENT>`, bersama `allowed_user_ids` (id Telegram Anda).
+3. Jalankan:
+
+| Perintah | Fungsi |
+|---|---|
+| `agesk-gateway check` | Daftar agent, binding, status secret (nama saja), versi `claude`/`pi`. |
+| `agesk-gateway chat <agent> [--new]` | Chat dengan agent di terminal. |
+| `agesk-gateway run` | Melayani semua agent yang punya binding Telegram aktif. |
+
+Di chat tersedia `/new`, `/sessions`, `/model`, `/thinking`, `/compact`, `/stop`, `/status`, dan `/help`. Hanya user di `allowed_user_ids` yang dilayani.
 
 ## Pemakaian pertama
 
@@ -90,11 +128,13 @@ crates/
   agesk-core/      domain: manifest, adapter runtime, scan, skill, fsops, kebijakan secret.
   agesk-service/   trait AgeskService + LocalService.
   agesk-app/       UI nsh (hanya bergantung ke agesk-service + agesk-protocol).
+  agesk-gateway/   binary gateway (tokio): runtime Pi/Claude Code, Telegram, chat terminal, SQLite.
+deploy/            unit systemd dan skrip git pull folder agent untuk VPS.
 fixtures/          folder agent palsu untuk test (secret palsu).
-docs/              DECISIONS, NSH_NOTES, ADAPTERS, PROTOCOL, ROADMAP; archive/ (brief dan log milestone).
+docs/              GATEWAY, DEPLOY_VPS, GATEWAY_PLAN, DECISIONS, NSH_NOTES, ADAPTERS, PROTOCOL, ROADMAP; archive/ (brief dan log milestone).
 ```
 
-Test: `cargo test --workspace` (UI dijalankan headless dengan `nsh_testing` di atas salinan `fixtures/`). `scripts/check-deps.sh` memastikan crate non-UI bebas nsh/tokio. CI: crate non-UI di Ubuntu untuk setiap push/PR; `agesk-app` di macOS untuk `main` dan run manual.
+Test: `cargo test --workspace` (UI dijalankan headless dengan `nsh_testing` di atas salinan `fixtures/`). `scripts/check-deps.sh` memastikan `agesk-protocol`, `agesk-core`, dan `agesk-service` bebas nsh/tokio. CI: crate non-UI dan `agesk-gateway` di Ubuntu untuk setiap push/PR; `agesk-app` di macOS untuk `main` dan run manual. Tag `gateway-v*` menerbitkan binary Linux gateway sebagai rilis GitHub.
 
 Aturan repo: jangan pernah commit secret, token, alamat IP, hostname internal, atau isi folder agent asli. Secret hanya boleh muncul sebagai referensi (`env:NAMA`).
 
