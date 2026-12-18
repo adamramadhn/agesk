@@ -42,11 +42,19 @@ jobs:
         run: |
           curl -fsSL https://nsh.dev/install.sh | NSH_VERSION=$NSH_VERSION sh
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - name: Install appimagetool
+        # Run extracted: the runners have no FUSE for AppImages.
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/appimagetool" \
+            "https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-${{ matrix.arch }}.AppImage"
+          chmod +x "$RUNNER_TEMP/appimagetool"
+          echo "NSH_APPIMAGETOOL=$RUNNER_TEMP/appimagetool" >> "$GITHUB_ENV"
+          echo "APPIMAGE_EXTRACT_AND_RUN=1" >> "$GITHUB_ENV"
       - name: Package
         run: |
           nsh --version
-          nsh package --target linux --format appimage
           nsh package --target linux --format deb
+          nsh package --target linux --format appimage
           mkdir -p dist
           # One name per architecture, so the release job can merge both runners' files.
           find .nsh/out -maxdepth 2 -type f \( -name '*.AppImage' -o -name '*.deb' -o -name '*.tar.gz' \) |
