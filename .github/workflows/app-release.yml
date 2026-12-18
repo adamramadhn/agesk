@@ -1,0 +1,80 @@
+name: app-release
+
+# Linux packages of the agesk app (GTK 4), built with `nsh package` on x86_64 and aarch64
+# runners: an AppImage, a .deb and a .tar.gz each. A tag `app-v*` publishes them as a
+# GitHub release; a manual run keeps them as workflow artifacts only. The macOS app is
+# still built locally (README, "Instalasi app").
+on:
+  push:
+    tags: ["app-v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  # Keep in step with the nsh-* crates in Cargo.toml (docs/NSH_NOTES.md).
+  NSH_VERSION: v0.10.0
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            arch: x86_64
+          - runner: ubuntu-24.04-arm
+            arch: aarch64
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: System libraries
+        # GTK 4.14+ for the app; WebKitGTK 6.0 because nsh's release runner links it.
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libgtk-4-dev libwebkitgtk-6.0-dev pkg-config file desktop-file-utils
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: app-${{ matrix.arch }}
+      - name: Install nsh
+        run: |
+          curl -fsSL https://nsh.dev/install.sh | NSH_VERSION=$NSH_VERSION sh
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - name: Package
+        run: |
+          nsh --version
+          nsh package --target linux --format appimage
+          nsh package --target linux --format deb
+          mkdir -p dist
+          # One name per architecture, so the release job can merge both runners' files.
+          find .nsh/out -maxdepth 2 -type f \( -name '*.AppImage' -o -name '*.deb' -o -name '*.tar.gz' \) |
+            while read -r f; do
+              cp "$f" "dist/$(basename "$f" | sed -E 's/(\.AppImage|\.deb|\.tar\.gz)$/-${{ matrix.arch }}-linux\1/')"
+            done
+          ls -la dist
+          test -n "$(ls dist)"
+          (cd dist && for f in *; do sha256sum "$f" > "$f.sha256"; done)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: agesk-app-${{ matrix.arch }}-linux
+          path: dist/*
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/app-v')
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/* \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "agesk ${GITHUB_REF_NAME#app-v} (Linux)" \
+            --notes "Linux packages of the agesk app (GTK 4.14+: Ubuntu 24.04, Fedora 40 or newer). Install: README, \"Instalasi app\"."

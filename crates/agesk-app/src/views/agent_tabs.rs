@@ -128,8 +128,9 @@ pub fn files_tab(ui: Ui) -> impl IntoElement {
                 .py_2()
                 .child(muted(if d.files_truncated {
                     format!(
-                        "Showing the first {} entries; the folder holds more (open it in Finder to see everything). Secret files are listed by name only and never opened.",
-                        d.files.len()
+                        "Showing the first {} entries; the folder holds more (open it in {} to see everything). Secret files are listed by name only and never opened.",
+                        d.files.len(),
+                        crate::platform::FILE_MANAGER,
                     )
                 } else {
                     format!(
@@ -195,27 +196,15 @@ pub fn files_tab(ui: Ui) -> impl IntoElement {
     }))
 }
 
-/// Opens `path` with the external editor from Settings (`open -a <app> <path>`).
+/// Opens `path` with the external editor from Settings (`open -a <app> <path>` on
+/// macOS, `<command> <path>` elsewhere).
 fn open_in(ui: Ui, app: String, path: std::path::PathBuf) {
     ui.call(
         move |_| {
-            let status = std::process::Command::new("/usr/bin/open")
-                .arg("-a")
-                .arg(&app)
-                .arg(&path)
-                .status()
-                .map_err(|e| AgeskError::Io {
-                    path: path.clone(),
-                    cause: e.to_string(),
-                })?;
-            if status.success() {
-                Ok(())
-            } else {
-                Err(AgeskError::Io {
-                    path,
-                    cause: format!("`open -a {app}` failed ({status})"),
-                })
-            }
+            crate::platform::open_with(&app, &path).map_err(|e| AgeskError::Io {
+                path: path.clone(),
+                cause: format!("opening with {app}: {e}"),
+            })
         },
         |_| {},
     );

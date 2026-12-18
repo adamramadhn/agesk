@@ -149,7 +149,7 @@ fn skill_header(ui: Ui, s: &SkillSummary) -> impl IntoElement {
         }
     );
     let used_by = s.used_by.clone();
-    let mut actions = row().child(btn("Reveal in Finder", move || {
+    let mut actions = row().child(btn(crate::platform::REVEAL_LABEL, move || {
         let p = path.clone();
         spawn(async move {
             if let Err(e) = reveal_path(p).await {

@@ -437,7 +437,7 @@ pub struct LaunchScript {
     pub command: LaunchCommand,
     /// The command as one shell line, for display.
     pub shell_line: String,
-    /// `<data_dir>/launch/<id>.command`, executable.
+    /// `<data_dir>/launch/<id>.command` on macOS, `<id>.sh` elsewhere; executable.
     pub script: PathBuf,
 }
 

@@ -1258,7 +1258,7 @@ impl AgeskService for LocalService {
         // backup in history/.
         let dir = st.writer.roots.data_dir().join("launch");
         fs::create_dir_all(&dir).map_err(|e| io_err(&dir, e))?;
-        let path = dir.join(format!("{id}.command"));
+        let path = dir.join(format!("{id}.{}", launch::SCRIPT_EXT));
         let name = d.name.replace(['\n', '\r'], " ");
         fs::write(&path, launch::script(&name, &command)).map_err(|e| io_err(&path, e))?;
         #[cfg(unix)]

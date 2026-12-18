@@ -294,9 +294,13 @@ pub fn settings_view(ui: Ui) -> impl IntoElement {
                         view()
                             .gap_1()
                             .child(heading(
-                                "EXTERNAL EDITOR (app name, empty = system default)",
+                                if cfg!(target_os = "macos") {
+                                    "EXTERNAL EDITOR (app name, empty = system default)"
+                                } else {
+                                    "EXTERNAL EDITOR (command, empty = system default)"
+                                },
                             ))
-                            .child(opt_input(editor_app, "e.g. Zed", "settings-editor")),
+                            .child(opt_input(editor_app, crate::platform::EDITOR_PLACEHOLDER, "settings-editor")),
                     )
                     .child(row().child(primary_btn("Save Settings", move || {
                         let mut s = draft.get();

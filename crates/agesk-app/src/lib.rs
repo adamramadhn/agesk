@@ -3,8 +3,10 @@
 //! The UI never touches the disk itself: every read and write goes through
 //! [`AgeskService`] (a `LocalService` on nsh's `data_dir()` in the app, one on a temp
 //! folder in tests), provided as a context value ([`state::Svc`]). The only exceptions
-//! are nsh's Finder calls (`reveal_path`, `open_path`) on paths the service returned.
+//! are nsh's file manager calls (`reveal_path`, `open_path`) on paths the service
+//! returned, and [`platform`]'s terminal and editor launches.
 
+pub mod platform;
 pub mod state;
 pub mod views;
 

@@ -15,6 +15,7 @@ nsh-base = "0.10.0"
 nsh-engine = "0.10.0"
 nsh-testing = "0.10.0"
 nsh-platform-macos = { version = "0.10.0", default-features = false, features = ["svg"] }
+nsh-platform-linux = { version = "0.10.0", default-features = false, features = ["svg"] }
 
 # Debug builds keep line tables (file:line in backtraces) but no full debug info, and
 # none for dependencies: `target/` stays several GB smaller. Use a debugger build with

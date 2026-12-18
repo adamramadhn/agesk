@@ -126,14 +126,20 @@ fn token_hint(text: &str, secrets: &[SecretCheck]) -> (String, Tone) {
         Ok(r) => match secrets.iter().find(|s| s.reference == r).map(|s| s.status) {
             Some(SecretStatus::Present) => match r {
                 SecretRef::Keychain(_) => (
-                    format!("{r}: an item with this name is in this Mac's keychain"),
+                    format!(
+                        "{r}: an item with this name is in {}",
+                        crate::platform::KEYCHAIN
+                    ),
                     Tone::Info,
                 ),
                 SecretRef::Env(_) => (format!("{r}: present in the gateway env file"), Tone::Info),
             },
             Some(SecretStatus::Missing) => match r {
                 SecretRef::Keychain(_) => (
-                    format!("{r}: no item with this name in this Mac's keychain"),
+                    format!(
+                        "{r}: no item with this name in {}",
+                        crate::platform::KEYCHAIN
+                    ),
                     Tone::Warn,
                 ),
                 SecretRef::Env(_) => (

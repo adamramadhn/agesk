@@ -153,8 +153,9 @@ fn browse_agents_tabs_and_redacted_config() {
     app.wait_for("text:Telegram").unwrap();
     app.wait_for("text:agesk-chat app").unwrap();
 
-    // Reveal in Finder asks the platform for the agent's folder.
-    app.press("id:btn-reveal-in-finder").unwrap();
+    // Reveal in Finder (Show in Folder off macOS) asks the platform for the agent's folder.
+    let reveal = agesk_app::views::widgets::btn_id(agesk_app::platform::REVEAL_LABEL);
+    app.press(&format!("id:{reveal}")).unwrap();
     app.wait_until("reveal request", std::time::Duration::from_secs(5), |s| {
         s.file_requests()
             .iter()

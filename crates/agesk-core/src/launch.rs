@@ -80,22 +80,43 @@ pub fn shell_line(c: &LaunchCommand) -> String {
         .join(" ")
 }
 
-/// A `.command` script that opens in the user's terminal app: cd into the agent's
-/// folder, run the runtime, then keep the window's shell open.
+/// The launch script's file extension: `.command` on macOS (opened in Terminal by
+/// `open`), `.sh` elsewhere (run by a terminal emulator).
+pub const SCRIPT_EXT: &str = if cfg!(target_os = "macos") {
+    "command"
+} else {
+    "sh"
+};
+
+/// A script that opens in the user's terminal app: cd into the agent's folder, run the
+/// runtime, then keep the window's shell open.
+///
+/// On macOS it is a `.command` run by zsh as a login shell. Elsewhere it is a POSIX `sh`
+/// script that runs the command in the user's own `$SHELL` as an interactive login shell
+/// (so `PATH` from the shell profile finds `claude` or `pi`), then stays in that shell.
 pub fn script(agent_name: &str, c: &LaunchCommand) -> String {
     let line = shell_line(c);
-    format!(
-        "#!/bin/zsh -il\n\
-         # Written by agesk to open {name} in a terminal. Safe to delete.\n\
-         cd {cwd} || exit 1\n\
-         print -r -- {banner}\n\
-         {line}\n\
-         exec \"$SHELL\" -l\n",
-        name = agent_name.replace(['\n', '\r'], " "),
-        cwd = shell_quote(&c.cwd.to_string_lossy()),
-        banner = shell_quote(&format!(
-            "agesk: {} · {line}",
-            agent_name.replace(['\n', '\r'], " ")
-        )),
-    )
+    let name = agent_name.replace(['\n', '\r'], " ");
+    let cwd = shell_quote(&c.cwd.to_string_lossy());
+    let banner = shell_quote(&format!("agesk: {name} · {line}"));
+    if cfg!(target_os = "macos") {
+        format!(
+            "#!/bin/zsh -il\n\
+             # Written by agesk to open {name} in a terminal. Safe to delete.\n\
+             cd {cwd} || exit 1\n\
+             print -r -- {banner}\n\
+             {line}\n\
+             exec \"$SHELL\" -l\n",
+        )
+    } else {
+        format!(
+            "#!/bin/sh\n\
+             # Written by agesk to open {name} in a terminal. Safe to delete.\n\
+             cd {cwd} || exit 1\n\
+             printf '%s\\n' {banner}\n\
+             \"${{SHELL:-/bin/sh}}\" -lic {quoted}\n\
+             exec \"${{SHELL:-/bin/sh}}\" -l\n",
+            quoted = shell_quote(&line),
+        )
+    }
 }

@@ -8,8 +8,8 @@ on:
 
 jobs:
   core:
-    # The platform-free crates and the gateway (Linux is its main target). agesk-app needs
-    # nsh and macOS and is built locally.
+    # The platform-free crates and the gateway (Linux is its main target). agesk-app has
+    # its own jobs below.
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -22,6 +22,23 @@ jobs:
       - run: cargo test -p agesk-protocol -p agesk-core -p agesk-service
       - run: cargo build -p agesk-gateway
       - run: ./scripts/check-deps.sh
+
+  app-linux:
+    # The nsh UI crate on Linux (GTK 4): clippy, the headless UI tests and the GTK binary.
+    # Linux minutes are cheap, so this runs on every push and PR.
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libgtk-4-dev pkg-config
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: app-linux
+      - run: cargo clippy -p agesk-app --all-targets -- -D warnings
+      - run: cargo test -p agesk-app
+      - run: cargo build -p agesk-app
 
   app:
     # The nsh UI crate: clippy and the headless UI tests (nsh_testing). macOS runners cost

@@ -213,7 +213,7 @@ fn header(ui: Ui, s: &AgentSummary) -> impl IntoElement {
                 .child(primary_btn("Open in Terminal", move || open_terminal(ui, lid.clone()))),
         );
     }
-    actions = actions.child(btn("Reveal in Finder", move || {
+    actions = actions.child(btn(crate::platform::REVEAL_LABEL, move || {
         let p = path.clone();
         spawn(async move {
             if let Err(e) = reveal_path(p).await {
@@ -278,25 +278,17 @@ fn header(ui: Ui, s: &AgentSummary) -> impl IntoElement {
         }))
 }
 
-/// Starts the agent's runtime in the user's terminal app (the `.command` script the
-/// service writes, opened like a double-click in Finder).
+/// Starts the agent's runtime in the user's terminal app (the launch script the service
+/// writes: a `.command` opened like a double-click in Finder on macOS, a `.sh` run by a
+/// terminal emulator elsewhere).
 fn open_terminal(ui: Ui, id: AgentId) {
     ui.call(
         move |s| {
             let launch = s.prepare_launch(&id)?;
-            let status = std::process::Command::new("/usr/bin/open")
-                .arg(&launch.script)
-                .status()
-                .map_err(|e| AgeskError::Io {
-                    path: launch.script.clone(),
-                    cause: e.to_string(),
-                })?;
-            if !status.success() {
-                return Err(AgeskError::Io {
-                    path: launch.script.clone(),
-                    cause: format!("`open` failed ({status})"),
-                });
-            }
+            crate::platform::open_in_terminal(&launch.script).map_err(|e| AgeskError::Io {
+                path: launch.script.clone(),
+                cause: e.to_string(),
+            })?;
             Ok(launch)
         },
         move |launch| {
