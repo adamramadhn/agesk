@@ -36,7 +36,7 @@ Keduanya membaca folder agent yang sama (`agent.toml`, persona, skill), jadi bis
 
 Butuh GTK 4.14 atau lebih baru (Ubuntu 24.04, Fedora 40, Debian 13, atau yang lebih baru).
 
-- **Paket rilis**: unduh `*.AppImage` atau `*.deb` untuk arsitektur Anda (`x86_64`/`aarch64`) dari [Releases](https://github.com/adamramadhn/agesk/releases) (tag `app-v*`), cek dengan file `.sha256`. AppImage: `chmod +x agesk-*.AppImage` lalu jalankan. Debian/Ubuntu: `sudo apt install ./agesk-*.deb`.
+- **Paket rilis**: unduh `agesk-<arch>-linux.AppImage` atau `agesk-<arch>-linux.deb` (`<arch>` = `x86_64` atau `aarch64`) dari [Releases](https://github.com/adamramadhn/agesk/releases) (tag `app-v*`), cek dengan file `.sha256`. AppImage: `chmod +x agesk-*-linux.AppImage` lalu jalankan. Debian/Ubuntu: `sudo apt install ./agesk-*-linux.deb`.
 - **Dari source**: pasang `libgtk-4-dev` dan `pkg-config` (Debian/Ubuntu) atau `gtk4-devel` (Fedora), Rust, dan nsh 0.10.0 seperti di bawah, lalu `nsh package --target linux --format appimage` (hasil di `.nsh/out/`), atau `cargo run -p agesk-app` untuk mencoba.
 
 Perbedaan dengan macOS: tombol *Reveal in Finder* menjadi *Show in Folder*; *Edit in…* menjalankan perintah editor dari Settings (misalnya `code` atau `zed`), bukan nama app; status referensi `keychain:` tidak dicek (selalu *Unknown*), jadi pakai `env:`.

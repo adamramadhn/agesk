@@ -57,12 +57,11 @@ jobs:
           nsh package --target linux --format appimage
           mkdir -p dist
           # One name per architecture, so the release job can merge both runners' files.
-          find .nsh/out -maxdepth 2 -type f \( -name '*.AppImage' -o -name '*.deb' -o -name '*.tar.gz' \) |
-            while read -r f; do
-              cp "$f" "dist/$(basename "$f" | sed -E 's/(\.AppImage|\.deb|\.tar\.gz)$/-${{ matrix.arch }}-linux\1/')"
-            done
+          arch=${{ matrix.arch }}
+          cp .nsh/out/agesk.tar.gz "dist/agesk-$arch-linux.tar.gz"
+          cp .nsh/out/agesk-*.AppImage "dist/agesk-$arch-linux.AppImage"
+          cp .nsh/out/agesk_*.deb "dist/agesk-$arch-linux.deb"
           ls -la dist
-          test -n "$(ls dist)"
           (cd dist && for f in *; do sha256sum "$f" > "$f.sha256"; done)
       - uses: actions/upload-artifact@v4
         with:
